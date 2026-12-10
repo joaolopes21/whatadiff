@@ -16,8 +16,10 @@ import { createOnigurumaEngine } from 'shiki/engine/oniguruma';
 import { shikiToMonaco } from '@shikijs/monaco';
 import terminalPro from './terminal-pro.json';
 
+// The worker computes the diff. Its file sits beside index.html, not beside
+// this module, which the bundler places in assets/.
 self.MonacoEnvironment = {
-  getWorker: () => new Worker(new URL('./editor.worker.js', import.meta.url), { type: 'module' }),
+  getWorker: () => new Worker(new URL('editor.worker.js', document.baseURI), { type: 'module' }),
 };
 
 const GRAMMARS = {
@@ -37,24 +39,38 @@ const GRAMMARS = {
 };
 
 let highlighter;
+let theme;
 
-export async function startMonaco() {
+/** Hands the highlighter's themes and loaded grammars to Monaco. */
+function connect() {
+  shikiToMonaco(highlighter, monaco);
+  // shikiToMonaco selects the first theme every time it runs.
+  monaco.editor.setTheme(theme);
+}
+
+export async function startMonaco(themeId) {
   const monokai = await (await fetch('themes/monokai.json')).json();
   highlighter = await createHighlighterCore({
     themes: [monokai, terminalPro],
     langs: [],
     engine: createOnigurumaEngine(import('shiki/wasm')),
   });
+  theme = themeId;
   for (const id of Object.keys(GRAMMARS)) monaco.languages.register({ id });
-  shikiToMonaco(highlighter, monaco);
+  connect();
   return monaco;
+}
+
+export function setTheme(themeId) {
+  theme = themeId;
+  monaco.editor.setTheme(theme);
 }
 
 /** Loads the grammar of a language the first time a file needs it. */
 export async function useLanguage(id) {
   if (!GRAMMARS[id] || highlighter.getLoadedLanguages().includes(id)) return;
   await highlighter.loadLanguage(GRAMMARS[id]());
-  shikiToMonaco(highlighter, monaco);
+  connect();
 }
 
 export const EDITOR_OPTIONS = {

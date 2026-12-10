@@ -34,8 +34,7 @@ let codeEditor;
 
 function loadEditors() {
   editors ??= import('./monaco.js').then(async (module) => {
-    const monaco = await module.startMonaco();
-    monaco.editor.setTheme(THEMES[state.theme].id);
+    const monaco = await module.startMonaco(THEMES[state.theme].id);
     return { ...module, monaco };
   });
   return editors;
@@ -245,7 +244,7 @@ function renderStatusBar() {
 
 function applyTheme() {
   document.body.className = `theme-${THEMES[state.theme].id}`;
-  editors?.then(({ monaco }) => monaco.editor.setTheme(THEMES[state.theme].id));
+  editors?.then(({ setTheme }) => setTheme(THEMES[state.theme].id));
 }
 
 /** Tells the benchmark script that a moment was reached, once it is painted. */
