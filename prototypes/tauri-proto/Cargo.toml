@@ -8,3 +8,7 @@ tauri-build = "2"
 
 [dependencies]
 tauri = { version = "2", features = ["custom-protocol"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

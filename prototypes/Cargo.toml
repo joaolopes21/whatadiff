@@ -2,8 +2,10 @@
 resolver = "2"
 members = ["tauri-proto"]
 
+# The executable is small glue around WebView2, so it is built for size.
 [profile.release]
-opt-level = 3
-lto = "thin"
+opt-level = "s"
+lto = true
+codegen-units = 1
 strip = true
 panic = "abort"

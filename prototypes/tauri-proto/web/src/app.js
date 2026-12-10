@@ -1,5 +1,4 @@
 import '@vscode/codicons/dist/codicon.css';
-import { startMonaco, useLanguage, EDITOR_OPTIONS, DIFF_OPTIONS } from './monaco.js';
 import { loadIcons, fileIcon, folderIcon, LANGUAGE_BY_EXTENSION } from './icons.js';
 import { lanes, rowSvg } from './graph.js';
 
@@ -27,9 +26,20 @@ const state = {
 };
 
 let repo;
-let monaco;
+// Monaco is most of the page's code. It loads after the first frame, and each
+// editor is created the first time something needs it.
+let editors;
 let diffEditor;
 let codeEditor;
+
+function loadEditors() {
+  editors ??= import('./monaco.js').then(async (module) => {
+    const monaco = await module.startMonaco();
+    monaco.editor.setTheme(THEMES[state.theme].id);
+    return { ...module, monaco };
+  });
+  return editors;
+}
 
 // ---- sidebar rows ----------------------------------------------------------
 
@@ -179,6 +189,7 @@ async function openDocument(open) {
   renderStatusBar();
   const extension = open.path.slice(open.path.lastIndexOf('.') + 1).toLowerCase();
   const language = LANGUAGE_BY_EXTENSION[extension] ?? 'plaintext';
+  const { monaco, useLanguage, EDITOR_OPTIONS, DIFF_OPTIONS } = await loadEditors();
   await useLanguage(language);
   if (state.open !== open) return;
   const stale = models.splice(0);
@@ -187,19 +198,21 @@ async function openDocument(open) {
   $('#code').hidden = open.kind !== 'file';
   // Each editor lets go of its models before they are disposed below.
   if (open.kind === 'diff') {
+    diffEditor ??= monaco.editor.createDiffEditor($('#diff'), { ...DIFF_OPTIONS, renderSideBySide: !state.inline, hideUnchangedRegions: { enabled: state.hiddenLines } });
     diffEditor.setModel({ original: model(open.old), modified: model(open.new) });
-    codeEditor.setModel(null);
+    codeEditor?.setModel(null);
   } else {
+    codeEditor ??= monaco.editor.create($('#code'), EDITOR_OPTIONS);
     codeEditor.setModel(model(repo.files[open.path]));
-    diffEditor.setModel(null);
+    diffEditor?.setModel(null);
   }
   for (const m of stale) m.dispose();
 }
 
 function closeDocument() {
   state.open = null;
-  diffEditor.setModel(null);
-  codeEditor.setModel(null);
+  diffEditor?.setModel(null);
+  codeEditor?.setModel(null);
   for (const m of models.splice(0)) m.dispose();
   $('#diff').hidden = true;
   $('#code').hidden = true;
@@ -232,7 +245,15 @@ function renderStatusBar() {
 
 function applyTheme() {
   document.body.className = `theme-${THEMES[state.theme].id}`;
-  monaco.editor.setTheme(THEMES[state.theme].id);
+  editors?.then(({ monaco }) => monaco.editor.setTheme(THEMES[state.theme].id));
+}
+
+/** Tells the benchmark script that a moment was reached, once it is painted. */
+function mark(name) {
+  return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.__TAURI__?.core.invoke('mark', { name });
+    done();
+  })));
 }
 
 // ---- events ----------------------------------------------------------------
@@ -291,10 +312,6 @@ function wireSash() {
 async function main() {
   [repo] = await Promise.all([fetch('fixture.json').then((r) => r.json()), loadIcons()]);
   for (const path of ['crates', 'crates/agent/src']) state.expandedDirs.add(path);
-  monaco = await startMonaco();
-  diffEditor = monaco.editor.createDiffEditor($('#diff'), DIFF_OPTIONS);
-  codeEditor = monaco.editor.create($('#code'), EDITOR_OPTIONS);
-  applyTheme();
   document.title = `${repo.repo} — ${repo.branch}`;
   renderActivityBar();
   renderSidebar();
@@ -313,12 +330,11 @@ async function main() {
   wireSash();
 
   const first = repo.changes.find((c) => c.status === 'M') ?? repo.changes[0];
-  if (first) {
-    state.selected = `changes:${first.path}`;
-    renderSidebar();
-    await openDocument({ kind: 'diff', group: 'changes', ...first });
-  }
-  requestAnimationFrame(() => requestAnimationFrame(() => window.__TAURI__?.core.invoke('first_frame')));
+  if (first) state.selected = `changes:${first.path}`;
+  renderSidebar();
+  await mark('first_frame');
+  if (first) await openDocument({ kind: 'diff', group: 'changes', ...first });
+  await mark('diff_shown');
 }
 
 main();
