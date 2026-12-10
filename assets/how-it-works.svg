@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="The Launcher in a WSL terminal starts the Viewer, a Windows program. The Viewer starts one Agent inside WSL through wsl.exe and talks to it over stdin and stdout. The Agent runs the installed git read-only and watches the files.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#747d91"/></marker>
+</defs>
+<rect width="1280" height="300" rx="16" fill="#131c28"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">
+
+<text x="48" y="48" font-size="14" font-weight="600" fill="#747d91" letter-spacing="1">WSL</text>
+<text x="456" y="48" font-size="14" font-weight="600" fill="#747d91" letter-spacing="1">WINDOWS</text>
+<text x="868" y="48" font-size="14" font-weight="600" fill="#747d91" letter-spacing="1">WSL</text>
+
+<rect x="48.500" y="96.500" width="280" height="108" rx="8" fill="#192434" stroke="#2e3640"/>
+<text x="72" y="134" font-size="22" font-weight="600" fill="#ffffff">Launcher</text>
+<text x="72" y="162" font-size="15" fill="#cccccc">You type <tspan font-family="ui-monospace, SFMono-Regular, Consolas, monospace" fill="#e2c08d">whatadiff</tspan> in a repo</text>
+<text x="72" y="184" font-size="15" fill="#747d91">Opens or focuses the window</text>
+
+<rect x="456.500" y="96.500" width="284" height="108" rx="8" fill="#192434" stroke="#59a4f9"/>
+<text x="480" y="134" font-size="22" font-weight="600" fill="#ffffff">Viewer</text>
+<text x="480" y="162" font-size="15" fill="#cccccc">Rust, Tauri, WebView2</text>
+<text x="480" y="184" font-size="15" fill="#747d91">Only displays, never writes</text>
+
+<rect x="868.500" y="96.500" width="284" height="108" rx="8" fill="#192434" stroke="#2e3640"/>
+<text x="892" y="134" font-size="22" font-weight="600" fill="#ffffff">Agent</text>
+<text x="892" y="162" font-size="15" fill="#cccccc">A plain Rust program</text>
+<text x="892" y="184" font-size="15" fill="#747d91">Sits next to the repo and reports it</text>
+
+<rect x="868.500" y="236.500" width="132" height="36" rx="6" fill="none" stroke="#2e3640"/>
+<text x="934" y="260" font-size="14" fill="#cccccc" text-anchor="middle">git, read-only</text>
+<rect x="1020.500" y="236.500" width="132" height="36" rx="6" fill="none" stroke="#2e3640"/>
+<text x="1086" y="260" font-size="14" fill="#cccccc" text-anchor="middle">file watcher</text>
+
+<g stroke="#747d91" stroke-width="1.5" fill="none">
+<path d="M330 150 H452" marker-end="url(#arrow)"/>
+<path d="M744 150 H864" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path d="M934 206 V232" marker-end="url(#arrow)"/>
+<path d="M1086 206 V232" marker-end="url(#arrow)"/>
+</g>
+<text x="391" y="138" font-size="13" fill="#747d91" text-anchor="middle">starts</text>
+<text x="804" y="130" font-size="13" fill="#747d91" text-anchor="middle">wsl.exe</text>
+<text x="804" y="174" font-size="13" fill="#747d91" text-anchor="middle">stdin, stdout</text>
+</g>
+</svg>

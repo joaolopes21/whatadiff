@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-label="whatadiff: watch a repo change, live">
+<defs>
+<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" fill="#192434"/><rect width="1.4" height="7" fill="#cccccc" fill-opacity="0.2"/></pattern>
+<clipPath id="card"><rect x="600" y="40" width="640" height="260" rx="8"/></clipPath>
+</defs>
+<rect width="1280" height="340" rx="16" fill="#131c28"/>
+
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">
+<text x="56" y="138" font-size="76" font-weight="700" fill="#ffffff" letter-spacing="-2">whatadiff</text>
+<text x="58" y="186" font-size="24" fill="#cccccc">Watch a repo change, live.</text>
+<text x="58" y="220" font-size="18" fill="#747d91">A read-only git viewer with the look of VS Code,</text>
+<text x="58" y="246" font-size="18" fill="#747d91">for repos that live in WSL.</text>
+</g>
+
+<g fill="none" stroke-width="2" stroke-linecap="round">
+<path d="M70 282 H300" stroke="#59a4f9"/>
+<path d="M150 282 A22 22 0 0 1 172 304 H232 A22 22 0 0 0 254 282" stroke="#ffb000"/>
+</g>
+<g stroke="#131c28" stroke-width="3">
+<circle cx="70" cy="282" r="7" fill="#59a4f9"/><circle cx="150" cy="282" r="7" fill="#59a4f9"/>
+<circle cx="202" cy="304" r="7" fill="#ffb000"/><circle cx="254" cy="282" r="8" fill="#59a4f9"/>
+<circle cx="300" cy="282" r="9" fill="#59a4f9"/><circle cx="300" cy="282" r="3" fill="#131c28" stroke="none"/>
+</g>
+
+<g clip-path="url(#card)">
+<rect x="600" y="40" width="640" height="260" fill="#192434"/>
+<rect x="600" y="40" width="640" height="34" fill="#131c28"/>
+<path d="M600 73.5 H1240" stroke="#2e3640"/>
+<path d="M600 40 H772 A7 7 0 0 1 779 47 V74 H600 Z" fill="#192434"/>
+<path d="M779.5 74 V47 A7 7 0 0 0 772.5 40.5" fill="none" stroke="#2e3640"/>
+<circle cx="622" cy="57" r="6" fill="none" stroke="#f92672" stroke-width="2"/>
+<rect x="636" y="52" width="104" height="10" rx="5" fill="#e2c08d"/>
+<path d="M919.5 74 V300" stroke="#131c28" stroke-width="3"/>
+
+<rect x="600" y="122" width="318" height="22" fill="#ff0000" fill-opacity="0.2"/>
+<rect x="600" y="188" width="318" height="44" fill="url(#hatch)"/>
+<rect x="921" y="122" width="319" height="22" fill="#9bb955" fill-opacity="0.2"/>
+<rect x="921" y="188" width="319" height="44" fill="#9bb955" fill-opacity="0.2"/>
+
+<g fill="#747d91" fill-opacity="0.5">
+<rect x="618" y="95" width="10" height="8" rx="2"/><rect x="618" y="129" width="10" height="8" rx="2"/><rect x="618" y="151" width="10" height="8" rx="2"/><rect x="618" y="173" width="10" height="8" rx="2"/><rect x="618" y="239" width="10" height="8" rx="2"/><rect x="618" y="261" width="10" height="8" rx="2"/>
+<rect x="938" y="95" width="10" height="8" rx="2"/><rect x="938" y="129" width="10" height="8" rx="2"/><rect x="938" y="151" width="10" height="8" rx="2"/><rect x="938" y="173" width="10" height="8" rx="2"/><rect x="938" y="195" width="10" height="8" rx="2"/><rect x="938" y="217" width="10" height="8" rx="2"/><rect x="938" y="239" width="10" height="8" rx="2"/><rect x="938" y="261" width="10" height="8" rx="2"/>
+</g>
+
+<g>
+<rect x="646" y="94" width="34" height="10" rx="5" fill="#f92672"/><rect x="688" y="94" width="96" height="10" rx="5" fill="#e6db74"/>
+<rect x="646" y="128" width="34" height="10" rx="5" fill="#f92672"/><rect x="688" y="128" width="64" height="10" rx="5" fill="#bbbbbb"/><rect x="760" y="128" width="70" height="10" rx="5" fill="#66d9ef"/>
+<rect x="646" y="150" width="50" height="10" rx="5" fill="#f92672"/><rect x="704" y="150" width="120" height="10" rx="5" fill="#a6e22e"/>
+<rect x="672" y="172" width="86" height="10" rx="5" fill="#bbbbbb"/><rect x="766" y="172" width="60" height="10" rx="5" fill="#66d9ef"/>
+<rect x="672" y="238" width="110" height="10" rx="5" fill="#bbbbbb"/><rect x="790" y="238" width="40" height="10" rx="5" fill="#ae81ff"/>
+<rect x="646" y="260" width="20" height="10" rx="5" fill="#bbbbbb"/>
+
+<rect x="966" y="94" width="34" height="10" rx="5" fill="#f92672"/><rect x="1008" y="94" width="96" height="10" rx="5" fill="#e6db74"/>
+<rect x="966" y="128" width="34" height="10" rx="5" fill="#f92672"/><rect x="1008" y="128" width="64" height="10" rx="5" fill="#bbbbbb"/><rect x="1080" y="128" width="112" height="10" rx="5" fill="#66d9ef"/>
+<rect x="966" y="150" width="50" height="10" rx="5" fill="#f92672"/><rect x="1024" y="150" width="120" height="10" rx="5" fill="#a6e22e"/>
+<rect x="992" y="172" width="86" height="10" rx="5" fill="#bbbbbb"/><rect x="1086" y="172" width="60" height="10" rx="5" fill="#66d9ef"/>
+<rect x="992" y="194" width="30" height="10" rx="5" fill="#f92672"/><rect x="1030" y="194" width="130" height="10" rx="5" fill="#66d9ef"/>
+<rect x="1018" y="216" width="70" height="10" rx="5" fill="#f92672"/>
+<rect x="992" y="238" width="110" height="10" rx="5" fill="#bbbbbb"/><rect x="1110" y="238" width="40" height="10" rx="5" fill="#ae81ff"/>
+<rect x="966" y="260" width="20" height="10" rx="5" fill="#bbbbbb"/>
+</g>
+</g>
+<rect x="600.5" y="40.5" width="639" height="259" rx="8" fill="none" stroke="#2e3640"/>
+</svg>

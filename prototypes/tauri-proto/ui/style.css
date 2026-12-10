@@ -1,0 +1,126 @@
+/* Layout and measurements copied from VS Code 1.150. */
+
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: local("JetBrains Mono Regular"), url(JetBrainsMono-Regular.ttf); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: italic; src: local("JetBrains Mono Italic"), url(JetBrainsMono-Italic.ttf); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; src: local("JetBrains Mono SemiBold"), url(JetBrainsMono-SemiBold.ttf); }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-foreground);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+h2, h3 { margin: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ul { margin: 0; padding: 0; list-style: none; }
+.codicon[class*="codicon-"] { font-size: 16px; }
+.icon { width: 16px; height: 16px; flex: none; margin-right: 6px; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
+::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---- the three cards ---- */
+
+main { flex: 1; min-height: 0; display: flex; padding: 4px 4px 4px; }
+
+#activitybar { flex: none; width: 44px; padding: 3px; border: 1px solid var(--card-border); border-radius: 8px 0 0 8px; }
+#activitybar li { position: relative; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--vscode-activityBar-inactiveForeground); }
+#activitybar li + li { margin-top: 8px; }
+#activitybar li:hover, #activitybar li.checked { color: var(--vscode-activityBar-foreground); }
+#activitybar li.checked::before { content: ""; position: absolute; inset: 2px; border-radius: 4px; background: var(--activity-indicator); }
+#activitybar .codicon { position: relative; font-size: 24px; }
+#activitybar .badge { position: absolute; left: 17px; top: 18px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 20px; font-size: 9px; line-height: 16px; text-align: center; color: var(--vscode-activityBarBadge-foreground); background: var(--vscode-activityBarBadge-background); }
+
+#sidebar { flex: none; width: 300px; display: flex; flex-direction: column; border: 1px solid var(--card-border); border-left-color: transparent; border-radius: 0 8px 8px 0; }
+.sidebar-title { flex: none; height: 32px; padding: 0 4px 0 12px; display: flex; align-items: center; }
+#sidebar-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+#sash { flex: none; width: 4px; cursor: ew-resize; }
+
+#editor { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--card-border); border-radius: 8px; background: var(--vscode-editor-background); }
+
+/* ---- panes and rows of the sidebar ---- */
+
+.pane { flex: none; display: flex; flex-direction: column; min-height: 28px; }
+.pane.open { flex: 1 1 0; }
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.pane-header { flex: none; position: relative; height: 28px; margin: 0 4px; padding-left: 4px; display: flex; align-items: center; border-radius: 4px; cursor: pointer; }
+.pane + .pane .pane-header::before { content: ""; position: absolute; left: 4px; right: 4px; top: 0; height: 1px; background: var(--card-border); }
+.pane-header .codicon { margin: 0 2px; color: var(--vscode-icon-foreground); }
+
+.row { position: relative; height: 22px; margin: 0 4px; padding-right: 4px; display: flex; align-items: center; border-radius: 4px; line-height: 22px; white-space: nowrap; cursor: pointer; }
+.row:hover { background: var(--vscode-list-hoverBackground); }
+.row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); outline: 1px solid var(--vscode-list-focusOutline); outline-offset: -1px; }
+.twistie { flex: none; height: 22px; box-sizing: content-box; }
+.twistie.codicon { width: 16px; padding-right: 6px; display: flex; align-items: center; transform: translateX(3px); color: var(--vscode-icon-foreground); }
+.guide { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--vscode-tree-inactiveIndentGuidesStroke); opacity: 0; transition: opacity 0.1s; }
+.pane-body:hover .guide { opacity: 1; }
+.label { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+.text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.description { margin-left: 0.45em; font-size: 0.9em; opacity: 0.7; }
+.separator { margin: 0 2px; opacity: 0.5; }
+.badge-letter { flex: none; width: 16px; height: 16px; margin: 3px 4px 3px 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; font-style: normal; opacity: 0.75; }
+.badge-dot.codicon { flex: none; width: 16px; margin: 0 4px 0 5px; text-align: center; font-size: 10px; opacity: 0.75; }
+.count { flex: none; min-width: 19px; height: 19px; margin: 0 4px 0 6px; padding: 4px 5.3px; border-radius: 9999px; font-size: 10px; line-height: 11px; text-align: center; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+
+.git-modified { --git: var(--vscode-gitDecoration-modifiedResourceForeground); }
+.git-added { --git: var(--vscode-gitDecoration-addedResourceForeground); }
+.git-deleted { --git: var(--vscode-gitDecoration-deletedResourceForeground); }
+.git-renamed { --git: var(--vscode-gitDecoration-renamedResourceForeground); }
+.git-untracked { --git: var(--vscode-gitDecoration-untrackedResourceForeground); }
+.badge-letter, .badge-dot { color: var(--git); }
+/* The Explorer colors the whole name; Source Control colors only the letter. */
+[data-view="explorer"] .row:not(.selected) .label { color: var(--git, inherit); }
+[data-view="scm"] .git-deleted .label { text-decoration: line-through; }
+
+/* ---- Graph ---- */
+
+.row.history { padding-left: 0; }
+.row.history.current .label { font-weight: 600; }
+svg.graph { flex: none; }
+svg.graph path { fill: none; stroke-width: 1px; stroke-linecap: round; }
+svg.graph circle { stroke: var(--vscode-sideBar-background); }
+.ref { flex: none; max-width: 50%; height: 18px; font-size: 12px; margin-left: 4px; padding-right: 4px; display: flex; align-items: center; overflow: hidden; border-radius: 10px; line-height: 18px; color: var(--vscode-scmGraph-historyItemHoverLabelForeground); background: var(--vscode-scmGraph-historyItemRefColor); }
+.ref .codicon { padding: 1px; }
+
+/* ---- editor area ---- */
+
+.tab-strip { flex: none; position: relative; height: 32px; display: flex; background: var(--vscode-editorGroupHeader-tabsBackground); }
+.tab-strip::after { content: ""; position: absolute; left: 0; right: 0; top: 31px; height: 1px; background: var(--card-border); }
+#tabs { display: flex; min-width: 0; }
+.tab { position: relative; z-index: 1; height: 32px; padding: 0 4.5px 0 6px; display: flex; align-items: center; white-space: nowrap; border-right: 1px solid var(--card-border); border-radius: 0 7px 0 0; background: var(--vscode-editor-background); color: var(--git, var(--vscode-tab-activeForeground)); font-style: italic; }
+.tab .badge-letter { margin: 0 0 0 5px; }
+.tab .action { margin: 0 0 0 2px; padding: 2px; }
+#actions { margin-left: auto; height: 31px; padding: 0 4px; display: flex; align-items: center; }
+.action { flex: none; width: 22px; height: 22px; padding: 3px; margin-right: 4px; border-radius: 4px; border: 0 solid transparent; color: var(--vscode-icon-foreground); cursor: pointer; }
+.action:last-child { margin-right: 0; }
+.action:hover { background: var(--vscode-toolbar-hoverBackground); }
+.action.checked { background: color-mix(in srgb, var(--vscode-focusBorder) 40%, transparent); outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; color: var(--vscode-foreground); }
+.tab .action { width: 20px; height: 20px; }
+
+#breadcrumbs { flex: none; height: 22px; padding-left: 16px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; color: var(--vscode-breadcrumb-foreground); }
+.crumb { display: flex; align-items: center; }
+.crumb .icon { margin-right: 6px; }
+
+.editor-body { flex: 1; min-height: 0; position: relative; }
+#diff, #code { position: absolute; inset: 0; }
+#editor.empty .tab-strip, #editor.empty #breadcrumbs { visibility: hidden; }
+
+/* ---- status bar ---- */
+
+#statusbar { flex: none; height: 28px; padding: 0 12px 4px; display: flex; font-size: 12px; justify-content: space-between; color: var(--vscode-statusBar-foreground); }
+.items { display: flex; }
+.item { height: 24px; margin: 0 3px; padding: 0 5px; display: flex; align-items: center; gap: 4px; border-radius: 4px; white-space: nowrap; }
+.item[data-action] { cursor: pointer; }
+.item:hover { background: var(--vscode-statusBarItem-hoverBackground); }

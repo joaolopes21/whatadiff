@@ -1,0 +1,101 @@
+# whatadiff
+
+A read-only viewer that shows the files, the live git state and the history of a repository. It exists to watch a repo change without opening an editor. Its interface copies VS Code, and the labels below are the ones VS Code shows.
+
+## Language
+
+### Parts of the app
+
+**Viewer**:
+The Windows window the user looks at. It only displays; it never changes a repo.
+_Avoid_: Client, GUI, frontend
+
+**Agent**:
+The Linux process that runs inside WSL next to a repo and reports its state to the Viewer. It is a plain program, with no AI in it.
+_Avoid_: Server, daemon, backend, helper
+
+**Launcher**:
+The `whatadiff` command typed in a WSL terminal that opens a Viewer on the repo of the current folder, or focuses the Viewer that repo already has.
+_Avoid_: CLI, wrapper
+
+**Recent repos**:
+The list of repos opened before, shown when the Viewer starts without a repo.
+
+### Layout
+
+**Activity bar**:
+The narrow column at the left edge with two icons, one for the Explorer and one for the Source Control view. It picks what the sidebar shows.
+_Avoid_: Menu bar, nav, toolbar
+
+**Explorer**:
+The sidebar view that lists the repo's files as a tree. Opening a file shows it read-only.
+_Avoid_: File browser, files tab
+
+**Source Control view**:
+The sidebar view with the Staged Changes group, the Changes group and the Graph, laid out as in VS Code.
+_Avoid_: Git view, changes tab, SCM
+
+**Preview tab**:
+The one tab of the editor area. It shows the file or the Diff opened last, and opening another replaces it.
+_Avoid_: Editor, document
+
+**Status bar**:
+The strip at the bottom of the window that shows the current branch and the state of the connection to the Agent.
+
+### Git state
+
+**Change**:
+One file that differs between two states of the repo, with its status letter (M, A, D, R, U).
+_Avoid_: Diff (a Diff is the content comparison, not the file entry)
+
+**Staged Changes**:
+The group of Changes between the last commit and the index.
+_Avoid_: Staged, index changes, cached
+
+**Changes group**:
+The group VS Code labels "Changes": every Change between the index and the working tree. An untracked file belongs here, with the letter U.
+_Avoid_: Unstaged, Untracked group, working tree changes
+
+**Graph**:
+The section of the Source Control view that lists commits, newest first, with the lines that show how branches fork and merge.
+_Avoid_: Commit log, history, timeline
+
+**List view**, **Tree view**:
+The two ways a group lists Changes: one row per file with its folder dimmed beside the name, or files nested under their folders.
+
+### The Diff
+
+**Diff**:
+The line-by-line comparison of the two versions of one Change.
+
+**Side-by-side**:
+The Diff layout with the old version on the left and the new version on the right.
+_Avoid_: Split
+
+**Inline**:
+The Diff layout with one column where removed and added lines alternate.
+_Avoid_: Unified
+
+**Hidden lines**:
+A run of lines equal on both sides that the Diff folds into one clickable bar. Off by default, as in VS Code, where the toggle is called "Collapse Unchanged Regions".
+_Avoid_: Fold, context
+
+**Word highlight**:
+The stronger background on the words that changed inside a changed line.
+_Avoid_: Intra-line diff, inline diff (clashes with Inline)
+
+**Image preview**:
+The Diff of an image Change, shown as the old and the new picture next to each other.
+
+### Behavior
+
+**Live**:
+The Viewer reflects a change to the repo without the user asking for a refresh.
+_Avoid_: Realtime, auto-refresh
+
+**Follow mode**:
+A toggle that makes the Viewer open the Change that was modified last, by itself, as the repo changes.
+_Avoid_: Auto-jump, tail, watch mode
+
+**Theme**:
+One of the two color sets of the Viewer: "Monokai One Dark Vivid", the user's VS Code theme and the default, or "Terminal Pro", black like the macOS Terminal.

@@ -1,0 +1,15 @@
+/target
+/.toolchain
+/prototypes/target
+node_modules
+/.playwright-mcp
+
+# Built or collected into the prototype's page by web/build.sh and web/collect.mjs
+/prototypes/tauri-proto/ui/app.js
+/prototypes/tauri-proto/ui/app.css
+/prototypes/tauri-proto/ui/editor.worker.js
+/prototypes/tauri-proto/ui/assets
+/prototypes/tauri-proto/ui/icons
+/prototypes/tauri-proto/ui/themes
+/prototypes/tauri-proto/ui/fixture.json
+/prototypes/tauri-proto/gen
