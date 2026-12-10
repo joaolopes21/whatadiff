@@ -13,6 +13,7 @@ import 'monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter.js'
 import 'monaco-editor/features/find/register.js';
 import { createHighlighterCore } from 'shiki/core';
 import { createOnigurumaEngine } from 'shiki/engine/oniguruma';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import { shikiToMonaco } from '@shikijs/monaco';
 import terminalPro from './terminal-pro.json';
 
@@ -38,26 +39,38 @@ const GRAMMARS = {
   python: () => import('@shikijs/langs/python'),
 };
 
-let highlighter;
+// VS Code runs grammars on the Oniguruma regex engine, a WASM module that
+// costs about 7 MB once started. Shiki can also run them on the browser's own
+// regex engine. A grammar uses that one only after check-engines.mjs showed
+// the same colors from both; the grammars listed here did not pass.
+const NEEDS_ONIGURUMA = new Set(['markdown', 'shellscript']);
+
+let themes;
 let theme;
+const highlighters = {};
+
+function highlighterFor(id) {
+  const engine = NEEDS_ONIGURUMA.has(id) ? 'oniguruma' : 'javascript';
+  highlighters[engine] ??= createHighlighterCore({
+    themes,
+    langs: [],
+    engine: engine === 'oniguruma' ? createOnigurumaEngine(import('shiki/wasm')) : createJavaScriptRegexEngine(),
+  });
+  return highlighters[engine];
+}
 
 /** Hands the highlighter's themes and loaded grammars to Monaco. */
-function connect() {
+function connect(highlighter) {
   shikiToMonaco(highlighter, monaco);
   // shikiToMonaco selects the first theme every time it runs.
   monaco.editor.setTheme(theme);
 }
 
 export async function startMonaco(themeId) {
-  const monokai = await (await fetch('themes/monokai.json')).json();
-  highlighter = await createHighlighterCore({
-    themes: [monokai, terminalPro],
-    langs: [],
-    engine: createOnigurumaEngine(import('shiki/wasm')),
-  });
+  themes = [await (await fetch('themes/monokai.json')).json(), terminalPro];
   theme = themeId;
   for (const id of Object.keys(GRAMMARS)) monaco.languages.register({ id });
-  connect();
+  connect(await highlighterFor('plaintext'));
   return monaco;
 }
 
@@ -68,9 +81,11 @@ export function setTheme(themeId) {
 
 /** Loads the grammar of a language the first time a file needs it. */
 export async function useLanguage(id) {
-  if (!GRAMMARS[id] || highlighter.getLoadedLanguages().includes(id)) return;
+  if (!GRAMMARS[id]) return;
+  const highlighter = await highlighterFor(id);
+  if (highlighter.getLoadedLanguages().includes(id)) return;
   await highlighter.loadLanguage(GRAMMARS[id]());
-  connect();
+  connect(highlighter);
 }
 
 export const EDITOR_OPTIONS = {

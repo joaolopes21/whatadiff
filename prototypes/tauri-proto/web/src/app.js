@@ -1,5 +1,5 @@
 import '@vscode/codicons/dist/codicon.css';
-import { loadIcons, fileIcon, folderIcon, LANGUAGE_BY_EXTENSION } from './icons.js';
+import { useIcons, fileIcon, folderIcon, LANGUAGE_BY_EXTENSION } from './icons.js';
 import { lanes, rowSvg } from './graph.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -309,7 +309,8 @@ function wireSash() {
 }
 
 async function main() {
-  [repo] = await Promise.all([fetch('fixture.json').then((r) => r.json()), loadIcons()]);
+  repo = await (await fetch('fixture.json')).json();
+  useIcons(repo.icons);
   for (const path of ['crates', 'crates/agent/src']) state.expandedDirs.add(path);
   document.title = `${repo.repo} — ${repo.branch}`;
   renderActivityBar();
