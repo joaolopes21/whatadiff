@@ -39,15 +39,20 @@ The repos live inside WSL, and Windows cannot watch files there: a Windows file 
 
 ## Measured so far
 
-One screen, a demo repo, release build, Windows 11, five runs, read 5 seconds after launch.
+One screen, a demo repo, release build, Windows 11, read 5 seconds after launch.
 
-| | Tauri with Monaco |
-|---|---|
-| Memory, median (range) | 141.5 MB (135.3 to 155.9) |
-| Launch to first frame, median (range) | 680 ms (657 to 1067) |
-| `.exe` size | 10.7 MB |
+| | whatadiff prototype | VS Code 1.150 |
+|---|---|---|
+| Memory | 116.9 MB (116.7 to 117.1) | 219.0 MB |
+| Processes | 6 | 9 |
+| Launch to window painted | 467 ms (454 to 478) | not measured |
+| Launch to diff shown | 677 ms (661 to 690) | not measured |
+| `.exe` size | 8.6 MB | |
 
-Memory is the private working set of the app's 7 processes, the number Task Manager shows. The Agent is not part of it, and VS Code on the same repo has not been measured yet. An egui build of an earlier look of the same screen used 44.9 MB. Why Tauri was picked anyway is in [ADR 0002](docs/adr/0002-tauri-for-the-viewer.md).
+The prototype's numbers are the median and range of five runs. VS Code is one reading, with a fresh profile that has only the color theme and the icon theme, on the same repo with one file open. Memory is the private working set of all the app's processes, the number Task Manager shows. The Agent is not part of it.
+
+> [!NOTE]
+> An empty WebView2 window costs 66 MB on this machine. That is the floor for Tauri, and the page adds about 50 MB on top, nearly all of it the Monaco editor. An egui build of an earlier look of the same screen used 44.9 MB. Why Tauri was picked anyway, and what the performance pass changed, is in [ADR 0002](docs/adr/0002-tauri-for-the-viewer.md).
 
 ## Try the prototype
 

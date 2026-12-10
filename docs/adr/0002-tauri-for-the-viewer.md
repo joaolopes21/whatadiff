@@ -38,7 +38,46 @@ The user then asked for the look of VS Code (ADR 0005), which replaced the proto
 | Launch to first frame, median (range) | 680 ms (657 to 1067) |
 | `.exe` size | 10.7 MB, with the interface files and a full icon theme inside |
 
-The first frame is taken before the diff is colored. VS Code on the same repo was not measured yet.
+The first frame is taken before the diff is colored.
+
+## After the performance pass
+
+The user asked for the lightest build that loses no feature and keeps the look. Five alternating runs of the build above and the build after the pass, same machine, read 5 seconds after launch:
+
+| | Before | After |
+|---|---|---|
+| Memory, median (range) | 137.2 MB (134.3 to 137.8) | 116.9 MB (116.7 to 117.1) |
+| Processes | 7 | 6 |
+| Launch to window painted, median (range) | nothing before the diff | 467 ms (454 to 478) |
+| Launch to diff shown, median (range) | 631 ms (611 to 694) | 677 ms (661 to 690) |
+| `.exe` size | 10.7 MB | 8.6 MB |
+
+"Before" reads 137.2 MB here and 141.5 MB in the table above. It is the same build on another day, so compare numbers only inside one table.
+
+A large diff gains more. With a 6,000-line file open and scrolled, three runs each read 229.5 MB before and 172.4 MB after. With 150,000 lines, two runs each read 517 MB without the low-end mode below and 351 MB with it. Frame times while scrolling with wheel input were the same in every build: median 10.7 ms, 95th percentile under 12.3 ms, no frame over 34 ms.
+
+What changed:
+
+- Monaco loads after the window is painted, and each editor is created on first use. This is why the diff shows about 45 ms later than before while the window itself appears 160 ms sooner.
+- The network service runs inside the browser process, which removes one process.
+- The page no longer loads the icon theme's mapping (459 KB of JSON, about 4 MB in memory). The side that reads the repo resolves the icon of each name.
+- Grammars run on the browser's own regex engine instead of Oniguruma in WASM (about 7 MB), but only the grammars that `check-engines.mjs` showed to give the same colors. Markdown and shell differ on a few lines and keep Oniguruma.
+- Chromium runs in its low-end device mode, which keeps smaller caches and a smaller JavaScript heap. It is the change that helps large diffs.
+- The executable is built for size.
+- While minimized, WebView2 is asked for its low memory level, which reads about 85 MB in RAM. Reserved memory does not drop, so this is paging, not a smaller program.
+
+Where the rest is. An empty WebView2 window costs 66 MB on this machine. The browser process takes 30 MB, the GPU process 17 MB, the page process 11 MB and the others 8 MB. That is the floor for this toolkit. The page adds about 50 MB, nearly all of it for Monaco (its code, its two editors and the worker that computes the diff). About 5 MB of that is returned after a minute without input.
+
+For scale, VS Code 1.150 used 219.0 MB in 9 processes on the same repo with one file open. That is one reading, with a fresh profile that has only the color theme and the icon theme installed.
+
+Tried and dropped:
+
+- `--in-process-gpu` saved 5 MB and one process, but a window capture came out blank, so the drawing could not be trusted.
+- Giving Monaco its own entry file with `modulepreload` showed the diff 50 ms sooner and cost 9 MB.
+- Turning off GPU rasterization cost 7 MB. Turning off V8's code cache, capping its young generation and disabling unused browser features changed nothing.
+- V8's lite mode read 97 MB but the diff never appeared.
+
+Every screen of the result was compared with the build from before the pass: all changes, files, both Themes, Side-by-side and Inline. Text and colors match within a rounding error of 2 per color channel. The differences left are scrollbars caught while fading and two defects the comparison found in the old build and this pass fixed: the first file of a language opened in the wrong Theme, and removed lines of the Inline layout could stay without colors.
 
 ## Considered Options
 
