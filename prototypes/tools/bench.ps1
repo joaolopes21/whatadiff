@@ -1,15 +1,23 @@
-param([string]$ExeList, [int]$Runs = 5, [int]$Settle = 5000)
+# Launches each variant in turn, several times, and prints what it costs.
+#   -Variants "name=file.exe|extra WebView2 arguments;other=file.exe|"
+# The extra arguments reach WebView2 through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+# so browser flags can be compared without a rebuild.
+param([string]$Variants, [int]$Runs = 5, [int]$Settle = 5000, [switch]$Detail)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Exes = $ExeList -split ","
-"gpu=" + ((Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -join ' | ')
+$list = $Variants -split ";" | Where-Object { $_ } | ForEach-Object {
+  $name, $rest = $_ -split "=", 2
+  $exe, $extra = $rest -split "\|", 2
+  [pscustomobject]@{ Name = $name; Exe = $exe; Extra = $extra }
+}
 "cpu_load_pct=" + (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
 for ($i = 1; $i -le $Runs; $i++) {
-  foreach ($e in $Exes) {
+  foreach ($v in $list) {
     $out = Join-Path $here "first-frame.txt"
     Remove-Item $out -ErrorAction SilentlyContinue
     $env:WAD_OUT = $out
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $v.Extra
     $env:WAD_T0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $p = Start-Process -FilePath (Join-Path $here $e) -PassThru
+    $p = Start-Process -FilePath (Join-Path $here $v.Exe) -PassThru
     Start-Sleep -Milliseconds $Settle
     $all = Get-CimInstance Win32_Process
     function Kids($id) { $all | Where-Object { $_.ParentProcessId -eq $id } | ForEach-Object { $_; Kids $_.ProcessId } }
@@ -17,12 +25,19 @@ for ($i = 1; $i -le $Runs; $i++) {
     $ids = $tree | ForEach-Object { $_.ProcessId }
     $perf = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $ids -contains $_.IDProcess }
     $wsp = ($perf | Measure-Object -Property WorkingSetPrivate -Sum).Sum
-    $ws = ($perf | Measure-Object -Property WorkingSet -Sum).Sum
     $pv = ($perf | Measure-Object -Property PrivateBytes -Sum).Sum
     $ff = if (Test-Path $out) { Get-Content $out } else { "none" }
-    "run={0} exe={1} first_frame_ms={2} procs={3} private_ws_mb={4:N1} ws_mb={5:N1} private_bytes_mb={6:N1} alive={7}" -f $i, $e, $ff, $tree.Count, ($wsp/1MB), ($ws/1MB), ($pv/1MB), (-not $p.HasExited)
+    "run={0} variant={1} {2} procs={3} private_ws_mb={4:N1} private_bytes_mb={5:N1} alive={6}" -f $i, $v.Name, $ff, $tree.Count, ($wsp/1MB), ($pv/1MB), (-not $p.HasExited)
+    if ($Detail -and $i -eq 1) {
+      foreach ($t in $tree) {
+        $kind = if ($t.CommandLine -match '--type=([\w-]+)') { $Matches[1] } elseif ($t.Name -like 'msedge*') { 'browser' } else { 'host' }
+        if ($t.CommandLine -match '--utility-sub-type=([\w\.]+)') { $kind += ':' + $Matches[1] }
+        $one = $perf | Where-Object { $_.IDProcess -eq $t.ProcessId }
+        "  {0,-44} private_ws_mb={1,6:N1}" -f $kind, ($one.WorkingSetPrivate/1MB)
+      }
+    }
     Stop-Process -Id $p.Id -Force
-    Start-Sleep -Milliseconds 1200
+    Start-Sleep -Milliseconds 1500
   }
 }
-foreach ($e in $Exes) { "size {0} mb={1:N2}" -f $e, ((Get-Item (Join-Path $here $e)).Length/1MB) }
+foreach ($e in ($list.Exe | Select-Object -Unique)) { "size {0} mb={1:N2}" -f $e, ((Get-Item (Join-Path $here $e)).Length/1MB) }
