@@ -188,7 +188,7 @@ async function openDocument(open) {
   renderStatusBar();
   const extension = open.path.slice(open.path.lastIndexOf('.') + 1).toLowerCase();
   const language = LANGUAGE_BY_EXTENSION[extension] ?? 'plaintext';
-  const { monaco, useLanguage, EDITOR_OPTIONS, DIFF_OPTIONS } = await loadEditors();
+  const { monaco, useLanguage, recolorRemovedLines, EDITOR_OPTIONS, DIFF_OPTIONS } = await loadEditors();
   await useLanguage(language);
   if (state.open !== open) return;
   const stale = models.splice(0);
@@ -198,7 +198,9 @@ async function openDocument(open) {
   // Each editor lets go of its models before they are disposed below.
   if (open.kind === 'diff') {
     diffEditor ??= monaco.editor.createDiffEditor($('#diff'), { ...DIFF_OPTIONS, renderSideBySide: !state.inline, hideUnchangedRegions: { enabled: state.hiddenLines } });
-    diffEditor.setModel({ original: model(open.old), modified: model(open.new) });
+    const original = model(open.old);
+    recolorRemovedLines(original);
+    diffEditor.setModel({ original, modified: model(open.new) });
     codeEditor?.setModel(null);
   } else {
     codeEditor ??= monaco.editor.create($('#code'), EDITOR_OPTIONS);

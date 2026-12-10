@@ -88,6 +88,26 @@ export async function useLanguage(id) {
   connect(highlighter);
 }
 
+const TOKENIZATION_COMPLETE = 2;
+
+/**
+ * Works around a race in Monaco 0.58. The Inline layout draws removed lines
+ * from the tokens the original model has at that moment, and draws them again
+ * when tokens change and tokenization is complete. But Monaco marks it
+ * complete only after the last change, so lines drawn before that stay
+ * without colors. This announces one more change once it is complete.
+ */
+export function recolorRemovedLines(original) {
+  const part = original.tokenization;
+  let announced = false;
+  original.onDidChangeTokens(() => setTimeout(() => {
+    if (original.isDisposed()) return;
+    const complete = part.backgroundTokenizationState === TOKENIZATION_COMPLETE;
+    if (complete && !announced) part._emitModelTokensChangedEvent({ semanticTokensApplied: false, ranges: [] });
+    announced = complete;
+  }));
+}
+
 export const EDITOR_OPTIONS = {
   readOnly: true,
   domReadOnly: true,
