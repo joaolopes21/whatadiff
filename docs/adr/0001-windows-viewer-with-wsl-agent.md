@@ -20,6 +20,7 @@ Measured on the target machine (Windows 11 Pro, WSL2 Ubuntu, 2026-12-10):
 
 ## Consequences
 
-- Two binaries built from one workspace: the Viewer for Windows and the Agent for Linux. The message types between them live in a shared crate.
-- The Viewer must put the Agent binary inside WSL and keep its version in step with its own.
+- Two binaries built from one workspace: the Viewer for Windows and the Agent for Linux.
+- The messages are lines of JSON, and the page inside the Viewer reads and writes them. The Rust side of the Viewer only passes lines between the page and `wsl.exe`. A shared crate for the message types was planned and dropped, because nothing in the Viewer's Rust code needs to understand a message.
+- The Launcher and the Agent are one Linux binary, and the Launcher tells the Viewer its own path, so the Viewer starts the Agent that started it. The two say their version on connect, and a mismatch shows a message to install again.
 - v1 opens WSL repos only. A repo on a Windows drive needs the same engine running in-process and Git for Windows; the engine stays behind the Agent protocol so this can be added later.

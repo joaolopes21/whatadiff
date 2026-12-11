@@ -15,7 +15,7 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 - One repo per window.
 
 **Layout, copied from VS Code**
-- An Activity bar with two icons: Explorer and Source Control view.
+- An Activity bar with three icons: Explorer, Search view and Source Control view. It started with two. The third came with the Search view, which VS Code also opens from there.
 - A sidebar that shows the view picked in the Activity bar.
 - An editor area with one Preview tab, the breadcrumbs under it, and the editor actions at its right.
 - A Status bar with the current branch.
@@ -27,6 +27,7 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 
 **Source Control view**
 - Staged Changes and the Changes group, each with a counter. A file with staged and unstaged edits appears in both. Untracked files are in the Changes group with the letter U.
+- Each group sits on a light wash of its own color, green for Staged Changes and amber for the Changes group, with an icon beside its title and the counter as a plain white number. VS Code draws both groups alike. The user asked for a stronger separation and picked this from four prototypes.
 - List view by default, with a toggle to Tree view.
 - The Graph below them: the commits of the current branch with subject, author, relative date, and branch and tag labels, drawn with branch lines. It loads 200 commits at a time as the user scrolls. Selecting a commit lists its Changes under it. A merge commit is compared with its first parent.
 - The view has no commit message box, no Commit button and no stage, unstage or discard buttons, because the Viewer never writes to the repo. This is the one visible difference from VS Code.
@@ -36,9 +37,14 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 - The whole file is shown. Hidden lines is a toggle, off by default.
 - Syntax colors by language and Word highlight.
 - Select and copy text from the Diff.
-- Image preview for PNG, JPG and SVG. Any other binary shows "binary file" and the two sizes.
+- Image preview for PNG, JPG, GIF, WebP, AVIF, BMP, ICO and SVG, in a Diff and for a file opened from the Explorer. Under each picture are its version, its dimensions and its size. A version that does not exist shows as a striped area. An SVG can switch to its source, which is then a text Diff. VS Code opens an SVG as text, and the user asked for the picture. Any other binary shows "binary file" and the two sizes.
 - An untracked file shows as fully added. A rename shows as one Change, "old → new".
 - A file too large to diff quickly shows a notice and loads on click.
+
+**Search, with VS Code's shortcuts**
+- Quick Open (Ctrl+P) finds a file by name with fuzzy matching, lists the files opened last when empty, and accepts `name:line:column`.
+- The Search view (Ctrl+Shift+F) searches the text of the repo's tracked and untracked files, never the ignored ones, with the match case, whole word and regular expression toggles. Results are grouped by file with a count, and picking one opens the file at the match.
+- Find (Ctrl+F) searches inside the open file or Diff.
 
 **Live**
 - The Agent watches the working tree and the git directory. Lists, counters and the open Diff update by themselves, and the open Diff keeps its scroll position.
@@ -63,10 +69,17 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 - Viewing or comparing other branches.
 - Stashes. VS Code's Source Control view has none, and the user asked for a view identical to it.
 - Opening more than one tab.
-- Search and filter, an ignore-whitespace toggle, a light theme, blame.
+- Replace, and the files to include and exclude rows of the Search view.
+- A filter box for the Changes, an ignore-whitespace toggle, a light theme, blame.
+- Zoom and other ways to compare two pictures, such as a swipe or an overlay.
 - Opening the file in an editor.
 - Tabs for several repos in one window.
 - Installer, code signing, CI, public release. The git repo stays local until the user asks to publish.
+
+## In v1 and not built yet
+
+- The toggle to Tree view in the Source Control view.
+- The relative date on each commit of the Graph.
 
 ## Edge cases
 

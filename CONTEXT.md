@@ -24,12 +24,24 @@ The list of repos opened before, shown when the Viewer starts without a repo.
 ### Layout
 
 **Activity bar**:
-The narrow column at the left edge with two icons, one for the Explorer and one for the Source Control view. It picks what the sidebar shows.
+The narrow column at the left edge with three icons, for the Explorer, the Search view and the Source Control view. It picks what the sidebar shows.
 _Avoid_: Menu bar, nav, toolbar
 
 **Explorer**:
 The sidebar view that lists the repo's files as a tree. Opening a file shows it read-only.
 _Avoid_: File browser, files tab
+
+**Search view**:
+The sidebar view that searches the text of the repo's files and lists the matches under each file.
+_Avoid_: Find in files, grep, global search
+
+**Quick Open**:
+The box at the top of the window that opens a file by typing part of its name.
+_Avoid_: File finder, command palette, go to file
+
+**Find**:
+The box that searches inside the file or the Diff that is open.
+_Avoid_: Search (the Search view covers the whole repo)
 
 **Source Control view**:
 The sidebar view with the Staged Changes group, the Changes group and the Graph, laid out as in VS Code.
@@ -85,7 +97,7 @@ The stronger background on the words that changed inside a changed line.
 _Avoid_: Intra-line diff, inline diff (clashes with Inline)
 
 **Image preview**:
-The Diff of an image Change, shown as the old and the new picture next to each other.
+An image shown as a picture in place of text. For an image Change it is the old and the new picture next to each other.
 
 ### Behavior
 

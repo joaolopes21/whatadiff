@@ -11,7 +11,7 @@
 A viewer for the live git state of a repository: what is staged, what is not, the commit graph and every diff, updating by itself as the repo changes. It looks like VS Code, it never writes to the repo, and it is built in Rust to stay light.
 
 > [!NOTE]
-> whatadiff is at the prototype stage. What runs today is one screen that reads a snapshot of a demo repo. The Agent, the Launcher and the live updates are designed and not built yet.
+> whatadiff is at the prototype stage and already reads real repos, live. It runs on Windows with the repos inside WSL, and it is installed from source.
 
 <img alt="The Source Control view with Staged Changes, Changes and the Graph on the left, and a side-by-side diff on the right" src="docs/screenshots/source-control.png">
 
@@ -22,6 +22,8 @@ A viewer for the live git state of a repository: what is staged, what is not, th
 | Source Control view | Staged Changes and Changes with counters, and the commit Graph below them |
 | Explorer | The repo's files as a tree, with the git status letter and color on each changed file |
 | Diff | Side-by-side or inline, syntax colors, the changed words highlighted, unchanged regions that fold |
+| Images | The old and the new picture side by side, for PNG, JPG, GIF, WebP, AVIF, BMP, ICO and SVG |
+| Search | Quick Open with <kbd>Ctrl</kbd>+<kbd>P</kbd>, search across files with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>, find in the open file with <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Live | Lists, counters and the open diff follow the repo without a refresh |
 | Follow mode | A toggle that opens the file that changed last, by itself |
 | Themes | Monokai One Dark Vivid and Terminal Pro, with a switch in the status bar |
@@ -39,41 +41,59 @@ The repos live inside WSL, and Windows cannot watch files there: a Windows file 
 
 ## Measured so far
 
-One screen, a demo repo, release build, Windows 11, read 5 seconds after launch.
+A small demo repo, release build, Windows 11 with WSL2, a Rust diff open.
 
-| | whatadiff prototype | VS Code 1.150 |
+| | whatadiff | VS Code 1.150 |
 |---|---|---|
-| Memory | 116.9 MB (116.7 to 117.1) | 219.0 MB |
-| Processes | 6 | 9 |
-| Launch to window painted | 467 ms (454 to 478) | not measured |
-| Launch to diff shown | 677 ms (661 to 690) | not measured |
-| `.exe` size | 8.6 MB | |
+| Memory of the Viewer, 5 s after launch | 93.0 MB (88.1 to 155.4) | 219.0 MB |
+| Memory of the Agent | 2.8 MB | |
+| Launch to window painted | 522 ms (497 to 641) | not measured |
+| Launch to diff shown | 855 ms (844 to 1036) | not measured |
+| Saving a file to the diff showing it | 145 ms (141 to 154) | not measured |
+| `.exe` size | 8.8 MB | |
 
-The prototype's numbers are the median and range of five runs. VS Code is one reading, with a fresh profile that has only the color theme and the icon theme, on the same repo with one file open. Memory is the private working set of all the app's processes, the number Task Manager shows. The Agent is not part of it.
+whatadiff's numbers are the median and range of five runs, and of ten for the save. The highest memory readings are the first runs after a build. VS Code is one reading, with a fresh profile that has only the color theme and the icon theme, on the same repo with one file open. Memory is the private working set of all the app's processes, the number Task Manager shows. Of the 145 ms after a save, 120 ms is the Agent waiting for the writes to stop.
 
 > [!NOTE]
-> An empty WebView2 window costs 66 MB on this machine. That is the floor for Tauri, and the page adds about 50 MB on top, nearly all of it the Monaco editor. An egui build of an earlier look of the same screen used 44.9 MB. Why Tauri was picked anyway, and what the performance pass changed, is in [ADR 0002](docs/adr/0002-tauri-for-the-viewer.md).
+> An empty WebView2 window costs 66 MB on this machine. That is the floor for Tauri. The rest is the page, nearly all of it the Monaco editor. An egui build of an earlier look of the same screen used 44.9 MB. Why Tauri was picked anyway, and what the performance pass changed, is in [ADR 0002](docs/adr/0002-tauri-for-the-viewer.md).
 
-## Try the prototype
+## Install
 
 It builds inside WSL and runs on Windows. You need Rust, Node, and [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases) unpacked at `.toolchain/llvm-mingw`. The page takes its colors and file icons from two VS Code extensions, which must be installed: Monokai One Dark Vivid and Atom Material Icons.
 
 ```bash
 rustup target add x86_64-pc-windows-gnullvm
-
-cd prototypes/tauri-proto/web
-npm install
-node collect.mjs <a git repo> /mnt/c/Users/<you>/.vscode/extensions
-./build.sh
-
-cd ../..
-PATH="$PWD/../.toolchain/llvm-mingw/bin:$PATH" cargo build --release -p tauri-proto --target x86_64-pc-windows-gnullvm
+./install.sh
 ```
 
-The result is `prototypes/target/x86_64-pc-windows-gnullvm/release/tauri-proto.exe`, with `WebView2Loader.dll` next to it. Copy both to a Windows folder and run the `.exe`.
+The script puts the Viewer in `%LOCALAPPDATA%\whatadiff` and the `whatadiff` command in `~/.local/bin`. Run it again to update.
 
-> [!TIP]
-> `collect.mjs` reads the repo once and writes a snapshot. Run it again to see other changes.
+## Use
+
+```bash
+cd ~/repos/some-repo
+whatadiff
+```
+
+The window opens on that repo. Typing it again for the same repo brings its window to the front. `whatadiff.exe` started by itself lists the repos opened before.
+
+| Keys | What they do |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>P</kbd> | Open a file by name. `name:12` goes to a line |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search the text of the repo's files |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Find in the open file or diff |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Explorer |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Source Control |
+
+## Layout of the code
+
+| Folder | What is in it |
+|---|---|
+| `agent/` | The Linux program: the Launcher, and the Agent that runs git and watches the files |
+| `viewer/` | The Windows program. `src/` is the window, `web/src/` is the page it shows |
+| `tools/` | Scripts that measure the built app |
+
+`cargo test -p whatadiff-agent` runs the Agent against temporary repos. `node viewer/web/dev.mjs <repo>` serves the page in a browser against a real Agent, without building the Viewer.
 
 ## Decisions
 
