@@ -3,11 +3,10 @@
 node_modules
 /.playwright-mcp
 
-# Built or collected into the Viewer's page by viewer/web/build.sh and viewer/web/collect.mjs
+# Built into the Viewer's page by viewer/web/build.sh
 /viewer/ui/app.js
 /viewer/ui/app.css
 /viewer/ui/editor.worker.js
 /viewer/ui/assets
-/viewer/ui/icons
 /viewer/ui/themes
 /viewer/gen

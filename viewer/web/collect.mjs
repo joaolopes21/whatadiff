@@ -1,39 +1,35 @@
-// Collects what the page takes from the user's VS Code into ../ui:
-//   icons/               the images of the file icon theme
-//   icons/map.txt        which image each file name, extension, folder name and
-//                        language gets, as text (src/icons.js reads it)
-//   themes/monokai.json  the color theme, as plain JSON
+// Collects the file icons from the VS Code extension Atom Material Icons into
+// ../ui/icons:
+//   files/, folders/, foldersOpen/   the images that some name uses
+//   LICENSE.md                       the license they come under
+//   map.txt                          which image each file name, extension,
+//                                    folder name and language gets, as text
+//                                    (src/icons.js reads it)
+// The result is kept in the repo, so a build needs no VS Code. This runs only
+// to take a newer version of the icons.
 // usage: node collect.mjs <vscode-extensions-dir>
 import fs from 'node:fs';
 import path from 'node:path';
 
 const [extensions] = process.argv.slice(2);
-const ui = path.resolve(import.meta.dirname, '../ui');
+const out = path.resolve(import.meta.dirname, '../ui/icons');
 
-// VS Code theme files allow comments and trailing commas.
-const jsonc = (text) => JSON.parse(text
-  .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? '')
-  .replace(/,(\s*[}\]])/g, '$1'));
+const prefix = 'atommaterial.a-file-icon-vscode';
+const dir = fs.readdirSync(extensions).filter((d) => d.startsWith(prefix)).sort().at(-1);
+if (!dir) throw new Error(`no VS Code extension ${prefix}* in ${extensions}`);
+const dist = path.join(extensions, dir, 'dist');
+const iconTheme = JSON.parse(fs.readFileSync(path.join(dist, 'a-file-icon-vscode-icon-theme.json'), 'utf8'));
 
-const find = (prefix) => {
-  const dir = fs.readdirSync(extensions).filter((d) => d.startsWith(prefix)).sort().at(-1);
-  if (!dir) throw new Error(`no VS Code extension ${prefix}* in ${extensions}`);
-  return path.join(extensions, dir);
+const used = new Set();
+const fileOf = (id) => iconTheme.iconDefinitions[id].iconPath.replace('./../dist/', '');
+const image = (id) => {
+  used.add(fileOf(id));
+  return fileOf(id);
 };
-
-const theme = jsonc(fs.readFileSync(path.join(find('ashpowell.monokai-one-dark-vivid'), 'themes/monokai-one-dark-vivid-color-theme.json'), 'utf8'));
-fs.mkdirSync(path.join(ui, 'themes'), { recursive: true });
-fs.writeFileSync(path.join(ui, 'themes/monokai.json'), JSON.stringify({ ...theme, name: 'monokai', type: 'dark' }));
-
-const iconsFrom = path.join(find('atommaterial.a-file-icon-vscode'), 'dist');
-const iconTheme = JSON.parse(fs.readFileSync(path.join(iconsFrom, 'a-file-icon-vscode-icon-theme.json'), 'utf8'));
-fs.rmSync(path.join(ui, 'icons'), { recursive: true, force: true });
-for (const dir of ['files', 'folders', 'foldersOpen']) fs.cpSync(path.join(iconsFrom, dir), path.join(ui, 'icons', dir), { recursive: true });
-
-const image = (id) => iconTheme.iconDefinitions[id].iconPath.replace('./../dist/', '');
+// The theme names a few icons it does not define, and defines a few whose image it does not ship.
+const shipped = (id) => iconTheme.iconDefinitions[id] && fs.existsSync(path.join(dist, fileOf(id)));
 const section = (entries) => `\n${entries.map((fields) => fields.join('\t')).join('\n')}\n`;
-// The theme names a few icons it does not ship. Those entries are left out.
-const byName = (map) => Object.entries(map).filter(([, id]) => iconTheme.iconDefinitions[id]).map(([name, id]) => [name.toLowerCase(), image(id)]);
+const byName = (map) => Object.entries(map).filter(([, id]) => shipped(id)).map(([name, id]) => [name.toLowerCase(), image(id)]);
 const folderNames = Object.keys({ ...iconTheme.folderNames, ...iconTheme.folderNamesExpanded });
 const map = [
   [image(iconTheme.file), image(iconTheme.folder), image(iconTheme.folderExpanded)].join('\t'),
@@ -41,11 +37,18 @@ const map = [
   section(byName(iconTheme.fileExtensions)),
   section(folderNames.map((name) => [
     name.toLowerCase(),
-    image(iconTheme.folderNames[name] ?? iconTheme.folder),
-    image(iconTheme.folderNamesExpanded[name] ?? iconTheme.folderExpanded),
+    image([iconTheme.folderNames[name]].find(shipped) ?? iconTheme.folder),
+    image([iconTheme.folderNamesExpanded[name]].find(shipped) ?? iconTheme.folderExpanded),
   ])),
   section(byName(iconTheme.languageIds)),
 ].join('\f');
-fs.writeFileSync(path.join(ui, 'icons/map.txt'), map);
 
-console.log(`icons: ${folderNames.length} folder names, ${Object.keys(iconTheme.fileNames).length} file names, map ${(map.length / 1024).toFixed(0)} KB`);
+fs.rmSync(out, { recursive: true, force: true });
+for (const file of used) {
+  fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
+  fs.copyFileSync(path.join(dist, file), path.join(out, file));
+}
+fs.copyFileSync(path.join(extensions, dir, 'LICENSE.md'), path.join(out, 'LICENSE.md'));
+fs.writeFileSync(path.join(out, 'map.txt'), map);
+
+console.log(`icons: ${used.size} images, ${folderNames.length} folder names, ${Object.keys(iconTheme.fileNames).length} file names, map ${(map.length / 1024).toFixed(0)} KB`);

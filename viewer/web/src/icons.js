@@ -1,4 +1,4 @@
-// The icon of a file or folder name, from the user's VS Code icon theme.
+// The icon of a file or folder name, from the icon theme Atom Material Icons.
 //
 // The theme's own mapping is 459 KB of JSON that cost the page about 4 MB once
 // parsed. collect.mjs writes the same mapping as plain text, and the lookups
