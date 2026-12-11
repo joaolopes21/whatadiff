@@ -1,6 +1,6 @@
 // The editor area: the Preview tab with a Diff or a file, read from the Agent.
 
-import { askAgain } from './agent.js';
+import { ask, askAgain } from './agent.js';
 import { fileIcon } from './icons.js';
 import { languageOf } from './languages.js';
 import { $, esc, baseName, state, THEMES, STATUS_CLASS } from './store.js';
@@ -27,6 +27,18 @@ let onChange = () => {};
 /** `listener` runs whenever the open document or its options change. */
 export function initEditor(listener) {
   onChange = listener;
+}
+
+/**
+ * Loads Monaco ahead of the first click, which would otherwise wait for it,
+ * and gets the grammar of each of these files ready by running it over the file.
+ */
+export async function warmLanguages(paths) {
+  const { warmLanguage } = await loadEditors();
+  for (const path of paths) {
+    const content = await ask('read', { path, rev: 'worktree' });
+    if (content.text) await warmLanguage(languageOf(baseName(path)), content.text);
+  }
 }
 
 function loadEditors() {
@@ -146,6 +158,27 @@ function showImages(open, contents) {
   }
 }
 
+// How long coloring may hold a document back, in ms. Past it the rest is left
+// to Monaco, so a huge file still opens at once.
+const COLOR_BUDGET_MS = 12;
+const COLOR_STEP_LINES = 40;
+
+/**
+ * Colors a model's lines up to `through` before it is drawn. Monaco draws a
+ * new text plain and colors it some frames later, which shows as a flash.
+ */
+function colorAhead(model, through) {
+  const last = Math.min(model.getLineCount(), through);
+  const deadline = performance.now() + COLOR_BUDGET_MS;
+  for (let line = 0; line < last && performance.now() < deadline;) {
+    line = Math.min(last, line + COLOR_STEP_LINES);
+    model.tokenization.forceTokenization(line);
+  }
+}
+
+/** How many lines fit in the editor area, and a few more for the first scroll. */
+const screenLines = (lineHeight) => Math.ceil($('.editor-body').clientHeight / lineHeight) + 20;
+
 async function display(open, contents) {
   const blocked = notice(open, contents);
   $('#notice').hidden = !blocked;
@@ -171,11 +204,22 @@ async function display(open, contents) {
     // place, and the view stays where the user left it.
     const editor = open.kind === 'diff' ? diffEditor : codeEditor;
     const view = editor.saveViewState();
-    models.forEach((model, index) => { if (model.getValue() !== texts[index]) model.setValue(texts[index]); });
+    const bottom = (open.kind === 'diff' ? diffEditor.getModifiedEditor() : codeEditor).getVisibleRanges().at(-1)?.endLineNumber ?? 0;
+    models.forEach((model, index) => {
+      if (model.getValue() === texts[index]) return;
+      model.setValue(texts[index]);
+      colorAhead(model, bottom + screenLines(EDITOR_OPTIONS.lineHeight));
+    });
     editor.restoreViewState(view);
   } else {
     const stale = models.splice(0);
-    const model = (text) => { const m = monaco.editor.createModel(text, language); models.push(m); return m; };
+    const through = (open.place?.line ?? 0) + screenLines(EDITOR_OPTIONS.lineHeight);
+    const model = (text) => {
+      const created = monaco.editor.createModel(text, language);
+      colorAhead(created, through);
+      models.push(created);
+      return created;
+    };
     $('#diff').hidden = open.kind !== 'diff';
     $('#code').hidden = open.kind !== 'file';
     $('#image').hidden = true;

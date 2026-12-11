@@ -1,6 +1,6 @@
 import '@vscode/codicons/dist/codicon.css';
 import { connect, ask, askAgain } from './agent.js';
-import { openDocument, closeDocument, refreshOpen, initEditor, onEditorClick, applyEditorTheme, findInDocument, selectedText, asImage } from './editor.js';
+import { openDocument, closeDocument, refreshOpen, initEditor, onEditorClick, applyEditorTheme, findInDocument, selectedText, asImage, warmLanguages } from './editor.js';
 import { explorerView, filesChanged, statusChanged, statusOf, lazyFolder } from './explorer.js';
 import { loadIcons } from './icons.js';
 import { languageOf, LANGUAGE_LABEL } from './languages.js';
@@ -151,6 +151,37 @@ async function loadMoreCommits(event) {
 
 let refreshing = false;
 let pending;
+let warmed = false;
+
+const MOST_COMMON_LANGUAGES = 3;
+const FILES_PER_LANGUAGE = 3;
+
+/**
+ * A few files of each language the user is likely to open first: the
+ * languages of the Changes, then the most common in the repo. A grammar is
+ * ready only for the constructs it has met, so one file is not enough.
+ */
+function likelyFiles() {
+  const byLanguage = new Map();
+  const add = (path, list) => {
+    const language = languageOf(baseName(path));
+    if (language === 'plaintext') return;
+    if (!list.has(language)) list.set(language, []);
+    if (list.get(language).length < FILES_PER_LANGUAGE && !list.get(language).includes(path)) list.get(language).push(path);
+  };
+  const changed = new Map();
+  for (const change of [...repo.staged, ...repo.changes]) if (change.status !== 'D') add(change.path, changed);
+  const count = new Map();
+  for (const path of repo.files) {
+    if (path.endsWith('/')) continue;
+    const language = languageOf(baseName(path));
+    count.set(language, (count.get(language) ?? 0) + 1);
+    add(path, byLanguage);
+  }
+  const common = [...count].filter(([language]) => language !== 'plaintext').sort((a, b) => b[1] - a[1]).slice(0, MOST_COMMON_LANGUAGES);
+  const languages = new Set([...changed.keys(), ...common.map(([language]) => language)]);
+  return [...languages].flatMap((language) => [...new Set([...(changed.get(language) ?? []), ...(byLanguage.get(language) ?? [])])].slice(0, FILES_PER_LANGUAGE));
+}
 
 /** After the Changes changed, keeps the open Diff on its Change or moves it to the next one. */
 function settleOpen(indexBefore, changedPaths) {
@@ -215,6 +246,10 @@ async function refresh(changedPaths = []) {
     const selected = state.selected;
     await settleOpen(indexBefore, changedPaths);
     if (state.selected !== selected) renderSidebar();
+    if (!warmed) {
+      warmed = true;
+      warmLanguages(likelyFiles());
+    }
   } finally {
     refreshing = false;
     if (pending) {

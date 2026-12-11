@@ -117,7 +117,7 @@ function highlighterFor(language) {
       langs: [],
       engine: engine === 'oniguruma' ? createOnigurumaEngine(import('shiki/wasm')) : createJavaScriptRegexEngine(),
     });
-    const entry = { shiki, colors: [], provided: new Set() };
+    const entry = { shiki, colors: [], ready: new Map() };
     await tune(entry);
     return entry;
   });
@@ -197,11 +197,45 @@ export function setTheme(themeId) {
 export async function useLanguage(id) {
   if (!GRAMMARS[id]) return;
   const entry = await highlighterFor(id);
-  if (entry.provided.has(id)) return;
-  entry.provided.add(id);
-  // A grammar that another one embeds, as HTML embeds CSS, is already loaded.
-  if (!entry.shiki.getLoadedLanguages().includes(id)) await entry.shiki.loadLanguage(GRAMMARS[id]());
-  provideTokens(entry, id);
+  // Two callers may ask for a language at once, and both wait for the one load.
+  if (!entry.ready.has(id)) {
+    entry.ready.set(id, (async () => {
+      // A grammar that another one embeds, as HTML embeds CSS, is already loaded.
+      if (!entry.shiki.getLoadedLanguages().includes(id)) await entry.shiki.loadLanguage(GRAMMARS[id]());
+      provideTokens(entry, id);
+    })());
+  }
+  await entry.ready.get(id);
+}
+
+const WARM_LINES = 300;
+
+/**
+ * Runs a language's grammar over some text of that language ahead of the
+ * first click. Both regex engines prepare a pattern the first time it is
+ * tried, so the first file of a language costs many times the next one:
+ * 190 ms against 14 for 60 lines of JavaScript. This pays that while the
+ * page is idle, a line at a time, so what the user does waits for one line
+ * at most.
+ */
+export async function warmLanguage(id, text) {
+  if (!GRAMMARS[id]) return;
+  await useLanguage(id);
+  const grammar = (await highlighterFor(id)).shiki.getLanguage(id);
+  const lines = text.split('\n', WARM_LINES).filter((line) => line.length < LONGEST_LINE);
+  let stack = INITIAL;
+  let next = 0;
+  await new Promise((resolve) => {
+    const work = (idle) => {
+      while (next < lines.length) {
+        stack = grammar.tokenizeLine2(lines[next++], stack, LINE_TIME_LIMIT_MS).ruleStack;
+        if (idle.timeRemaining() < 1) break;
+      }
+      if (next < lines.length) requestIdleCallback(work);
+      else resolve();
+    };
+    requestIdleCallback(work);
+  });
 }
 
 const TOKENIZATION_COMPLETE = 2;
