@@ -1,5 +1,5 @@
-//! The Launcher: `whatadiff` typed in a WSL terminal opens a Viewer on the
-//! repo of the current folder.
+//! The Launcher: `whatadiff` typed in a terminal (a WSL one on Windows)
+//! opens a Viewer on the repo of the current folder.
 
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -21,10 +21,16 @@ fn open(dir: &Path) -> Result<(), String> {
     let viewer = std::fs::read_to_string(&record)
         .map(|text| PathBuf::from(text.trim()))
         .map_err(|_| format!("{} is missing. Run install.sh from the whatadiff repo.", record.display()))?;
-    let distro = std::env::var("WSL_DISTRO_NAME").map_err(|_| "the Launcher only runs inside WSL".to_owned())?;
+    let distro = std::env::var("WSL_DISTRO_NAME").ok();
+    if distro.is_none() && cfg!(target_os = "linux") {
+        return Err("the Launcher only runs inside WSL or on macOS".into());
+    }
     let agent = std::env::current_exe().map_err(|e| e.to_string())?;
-    Command::new(&viewer)
-        .arg("--distro").arg(distro)
+    let mut command = Command::new(&viewer);
+    if let Some(distro) = distro {
+        command.arg("--distro").arg(distro);
+    }
+    command
         .arg("--repo").arg(&repo.root)
         .arg("--agent").arg(agent)
         // A Windows program started in a WSL folder gets a network path as its folder.

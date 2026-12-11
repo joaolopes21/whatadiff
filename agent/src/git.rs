@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use serde::{Deserialize, Serialize};
+use whatadiff_protocol::{commit_id, Change, Commit, Content, Entry, Listing, Ref, RefKind, Rev, Status};
 
 /// A file above this size is sent only when the Viewer asks again with `force`.
 const LARGE: u64 = 2 << 20;
@@ -19,120 +19,12 @@ pub struct Repo {
     pub root: PathBuf,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-pub struct Change {
-    pub path: String,
-    pub status: char,
-    /// The old path of a rename or a copy.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub submodule: bool,
-}
-
-#[derive(Serialize, Default, Debug)]
-pub struct Status {
-    /// The branch name, or the short hash when HEAD is detached.
-    pub branch: String,
-    pub staged: Vec<Change>,
-    pub changes: Vec<Change>,
-    /// Files in conflict during a merge or a rebase.
-    pub merge: Vec<Change>,
-}
-
-#[derive(Serialize, Default)]
-pub struct Listing {
-    /// Every file git does not ignore. A folder with nothing in it ends in `/`.
-    pub files: Vec<String>,
-    /// Ignored files, and ignored folders ending in `/`. Folders are not expanded.
-    pub ignored: Vec<String>,
-    /// Folders that are git repos of their own, ending in `/`. Not expanded.
-    pub nested: Vec<String>,
-    /// The folders the lists above came from, for the watcher.
-    #[serde(skip)]
-    pub dirs: Vec<PathBuf>,
-}
-
-#[derive(Serialize)]
-pub struct Entry {
-    pub name: String,
-    pub dir: bool,
-}
-
-#[derive(Serialize)]
-pub struct Commit {
-    pub id: String,
-    pub parents: Vec<String>,
-    pub subject: String,
-    pub author: String,
-    pub time: i64,
-    pub refs: Vec<Ref>,
-}
-
-#[derive(Serialize, Debug, PartialEq)]
-pub struct Ref {
-    pub name: String,
-    pub kind: &'static str,
-}
-
-/// Which version of a file to read.
-#[derive(Deserialize)]
-#[serde(try_from = "String")]
-pub enum Rev {
-    Worktree,
-    Index,
-    Commit(String),
-}
-
-impl TryFrom<String> for Rev {
-    type Error = String;
-    fn try_from(text: String) -> Result<Self, String> {
-        match text.as_str() {
-            "worktree" => Ok(Rev::Worktree),
-            "index" => Ok(Rev::Index),
-            _ => commit_id(&text).map(|id| Rev::Commit(id.to_owned())),
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Content {
-    Text(String),
-    /// Size in bytes of a file that is not text.
-    Binary(u64),
-    /// Size in bytes of a file that was held back.
-    Large(u64),
-    /// The file as it is, in base64, for the Viewer to show as an image.
-    Bytes(String),
-    Missing(bool),
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for group in bytes.chunks(3) {
-        let bits = group.iter().fold(0u32, |bits, &byte| bits << 8 | byte as u32) << (8 * (3 - group.len()));
-        for digit in 0..4 {
-            out.push(if digit <= group.len() { DIGITS[(bits >> (18 - 6 * digit)) as usize & 63] as char } else { '=' });
-        }
-    }
-    out
-}
-
-/// Accepts what the Viewer may name a commit with, so a request can never
-/// reach git as an option or as another kind of revision.
-pub fn commit_id(text: &str) -> Result<&str, String> {
-    let hex = (4..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit());
-    if hex || text == "HEAD" { Ok(text) } else { Err(format!("not a commit id: {text}")) }
-}
-
 impl Repo {
     /// The repo that contains `dir`, as git reports it.
     pub fn containing(dir: &Path) -> Result<Repo, String> {
         let output = Command::new("git").arg("-C").arg(dir).args(["rev-parse", "--show-toplevel"]).output();
         match output {
-            Err(_) => Err("git is not installed in this WSL distro".into()),
+            Err(_) => Err("git is not installed".into()),
             Ok(output) if !output.status.success() => Err(format!("{} is not inside a git repository", dir.display())),
             Ok(output) => Ok(Repo { root: PathBuf::from(text(&output.stdout).trim_end_matches('\n')) }),
         }
@@ -273,7 +165,7 @@ impl Repo {
             },
         };
         if raw {
-            return Ok(Content::Bytes(base64(&bytes)));
+            return Ok(Content::Bytes(whatadiff_protocol::base64(&bytes)));
         }
         if bytes.iter().take(BINARY_PROBE).any(|&b| b == 0) {
             return Ok(Content::Binary(bytes.len() as u64));
@@ -421,11 +313,11 @@ pub fn parse_refs(decoration: &str) -> Vec<Ref> {
             None => (false, item),
         };
         let (kind, name) = if let Some(name) = name.strip_prefix("refs/heads/") {
-            (if head { "head" } else { "branch" }, name)
+            (if head { RefKind::Head } else { RefKind::Branch }, name)
         } else if let Some(name) = name.strip_prefix("refs/remotes/") {
-            ("remote", name)
+            (RefKind::Remote, name)
         } else if let Some(name) = name.strip_prefix("tag: refs/tags/") {
-            ("tag", name)
+            (RefKind::Tag, name)
         } else {
             // A detached HEAD, a stash and the like have no label in VS Code.
             continue;
@@ -467,7 +359,7 @@ mod tests {
     fn refs_keep_their_kind() {
         let refs = parse_refs("HEAD -> refs/heads/main, refs/remotes/origin/main, tag: refs/tags/v1, refs/heads/origin/odd, refs/stash");
         let pairs: Vec<_> = refs.iter().map(|r| (r.kind, r.name.as_str())).collect();
-        assert_eq!(pairs, [("head", "main"), ("remote", "origin/main"), ("tag", "v1"), ("branch", "origin/odd")]);
+        assert_eq!(pairs, [(RefKind::Head, "main"), (RefKind::Remote, "origin/main"), (RefKind::Tag, "v1"), (RefKind::Branch, "origin/odd")]);
     }
 
     #[test]
@@ -475,21 +367,5 @@ mod tests {
         let changes = parse_name_status("M\0a.rs\0R087\0old.rs\0new.rs\0D\0gone.rs\0");
         assert_eq!(changes.len(), 3);
         assert_eq!((changes[1].path.as_str(), changes[1].from.as_deref()), ("new.rs", Some("old.rs")));
-    }
-
-    #[test]
-    fn only_a_hash_or_head_names_a_commit() {
-        assert!(commit_id("HEAD").is_ok() && commit_id("0a1b2c3d").is_ok());
-        assert!(commit_id("--output=x").is_err() && commit_id("main").is_err() && commit_id("abc").is_err());
-    }
-
-    #[test]
-    fn base64_pads_the_last_group() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
     }
 }

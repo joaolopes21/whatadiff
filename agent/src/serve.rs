@@ -8,36 +8,16 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use whatadiff_protocol::{Ask, Event, Request};
 use serde_json::json;
 
-use crate::git::{Repo, Rev};
-use crate::search::{self, Query};
+use crate::git::Repo;
+use crate::search;
 use crate::watch;
-
-#[derive(Deserialize)]
-struct Request {
-    id: u64,
-    /// The `etag` of the answer the Viewer already holds for this question.
-    etag: Option<String>,
-    #[serde(flatten)]
-    ask: Ask,
-}
 
 #[derive(Deserialize)]
 struct RequestId {
     id: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
-enum Ask {
-    Status,
-    Files,
-    List { path: String },
-    Log { skip: usize, count: usize },
-    Commit { commit: String, parent: Option<String> },
-    Read { path: String, rev: Rev, #[serde(default)] force: bool, #[serde(default)] raw: bool },
-    Search(Query),
 }
 
 fn send(line: &str) {
@@ -45,6 +25,10 @@ fn send(line: &str) {
     // A closed pipe means the Viewer is gone, and the read loop ends on its own.
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
+}
+
+fn send_event(event: &Event) {
+    send(&serde_json::to_string(event).expect("an event is plain data"));
 }
 
 fn to_json(value: Result<impl Serialize, String>) -> Result<String, String> {
@@ -92,16 +76,18 @@ pub fn run() -> ExitCode {
     let repo = match std::env::current_dir().map_err(|e| e.to_string()).and_then(|dir| Repo::containing(&dir)) {
         Ok(repo) => Arc::new(repo),
         Err(message) => {
-            send(&json!({ "event": "fatal", "message": message }).to_string());
+            send_event(&Event::Fatal { message });
             return ExitCode::FAILURE;
         }
     };
     // Watching starts before the greeting, so nothing that changes after it is missed.
-    let watching = watch::start(repo.clone(), |paths| send(&json!({ "event": "changed", "paths": paths }).to_string()));
-    send(&json!({
-        "event": "hello", "version": env!("CARGO_PKG_VERSION"), "root": repo.root, "name": repo.name(),
-        "live": watching.is_ok(),
-    }).to_string());
+    let watching = watch::start(repo.clone(), |paths| send_event(&Event::Changed { paths }));
+    send_event(&Event::Hello {
+        version: env!("CARGO_PKG_VERSION").into(),
+        root: repo.root.clone(),
+        name: repo.name(),
+        live: watching.is_ok(),
+    });
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let repo = repo.clone();

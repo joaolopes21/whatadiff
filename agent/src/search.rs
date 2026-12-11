@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
+use whatadiff_protocol::{FileMatches, Found, Match, Query};
 
 use crate::git::{text, Repo};
 
@@ -14,43 +14,6 @@ const MAX_MATCHES: usize = 2000;
 /// A longer line is cut around its match.
 const MAX_LINE: usize = 240;
 const BEFORE_MATCH: usize = 40;
-
-#[derive(Deserialize)]
-pub struct Query {
-    pub query: String,
-    #[serde(default)]
-    pub regex: bool,
-    #[serde(default)]
-    pub case: bool,
-    #[serde(default)]
-    pub word: bool,
-}
-
-#[derive(Serialize)]
-pub struct Match {
-    pub line: u64,
-    /// Where the match starts in the line, counted as the editor counts columns.
-    pub column: usize,
-    pub text: String,
-    /// Where the match starts in `text`, counted the same way from 0. A long
-    /// line is cut, so this is not always `column - 1`.
-    pub at: usize,
-}
-
-#[derive(Serialize)]
-pub struct FileMatches {
-    pub path: String,
-    pub matches: Vec<Match>,
-}
-
-#[derive(Serialize, Default)]
-pub struct Found {
-    pub files: Vec<FileMatches>,
-    pub count: usize,
-    pub truncated: bool,
-    /// A newer search replaced this one before it finished.
-    pub cancelled: bool,
-}
 
 /// The `git grep` of the search in progress. A new search stops it, because
 /// the Viewer searches again at every keystroke.
