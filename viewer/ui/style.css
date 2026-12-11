@@ -124,3 +124,110 @@ svg.graph circle { stroke: var(--vscode-sideBar-background); }
 .item { height: 24px; margin: 0 3px; padding: 0 5px; display: flex; align-items: center; gap: 4px; border-radius: 4px; white-space: nowrap; }
 .item[data-action] { cursor: pointer; }
 .item:hover { background: var(--vscode-statusBarItem-hoverBackground); }
+
+/* ---- the groups of Changes ---- */
+
+/* Each group sits on a light wash of its own color, so Staged Changes and
+   Changes are told apart at a glance. VS Code does not do this. The user
+   picked it from four prototypes. */
+.change-group { margin: 2px 4px 8px; padding: 2px 0 3px; border-radius: 6px; background: color-mix(in srgb, var(--group) 7%, transparent); }
+.change-group[data-changes="staged"] { --group: var(--vscode-gitDecoration-addedResourceForeground); }
+.change-group[data-changes="changes"] { --group: var(--vscode-gitDecoration-modifiedResourceForeground); }
+.change-group[data-changes="merge"] { --group: var(--vscode-gitDecoration-conflictingResourceForeground); }
+.change-group .row { margin: 0 2px; }
+.change-group .row.group .name { font-weight: 600; color: var(--group); }
+.change-group .group-icon.codicon { flex: none; margin-right: 6px; font-size: 14px; color: var(--group); }
+/* The count is the number alone, in plain white. The user asked for it in place of the badge. */
+.change-group .count { min-width: 16px; height: auto; margin: 0 4px 0 6px; padding: 0; border-radius: 0; font-size: 12px; font-weight: 700; line-height: inherit; color: #fff; background: none; }
+
+/* ---- more git states ---- */
+
+.git-ignored { --git: var(--vscode-gitDecoration-ignoredResourceForeground); }
+.git-conflicting { --git: var(--vscode-gitDecoration-conflictingResourceForeground); }
+
+/* ---- refs and the Changes of a commit in the Graph ---- */
+
+.refs { flex: 0 1 auto; min-width: 0; max-width: 60%; margin-left: 4px; display: flex; gap: 4px; overflow: hidden; }
+.refs .ref { flex: 0 1 auto; min-width: 18px; max-width: none; margin-left: 0; }
+.refs .ref:not(:first-child) { flex: none; padding-right: 0; }
+.ref span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.ref-remote { background: var(--vscode-scmGraph-historyItemRemoteRefColor); }
+.ref-branch, .ref-tag { color: var(--vscode-scmGraph-historyItemHoverDefaultLabelForeground); background: var(--vscode-scmGraph-historyItemHoverDefaultLabelBackground); }
+.commit-file { display: flex; margin: 0 4px; }
+.commit-file .row { flex: 1; min-width: 0; margin: 0; }
+.row.loading { padding-left: 8px; opacity: 0.7; cursor: default; }
+
+/* Monaco draws inside #diff and #code with class names of its own, some as
+   plain as these. The rules below name their container so they stay out of it. */
+
+/* ---- text inputs ---- */
+
+.inputbox { position: relative; border: 1px solid transparent; border-radius: 4px; background: var(--vscode-input-background); }
+.inputbox:focus-within { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.inputbox input { display: block; width: 100%; height: 25px; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--vscode-input-foreground); font: inherit; text-overflow: ellipsis; }
+.inputbox input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.quick-row .highlight { font-weight: 700; color: var(--vscode-list-highlightForeground); }
+
+/* ---- Quick Open ---- */
+
+.quick-open { position: absolute; z-index: 2550; top: 6px; left: 50%; width: 600px; max-width: calc(100vw - 16px); transform: translateX(-50%); border-radius: 8px; overflow: hidden; color: var(--vscode-quickInput-foreground); background: color-mix(in srgb, var(--vscode-quickInput-background) 80%, transparent); backdrop-filter: blur(20px) saturate(1.5); box-shadow: 0 0 20px rgba(0, 0, 0, 0.15); }
+.quick-open-header { padding: 6px 6px 4px; }
+.quick-open-list { max-height: 449px; margin-top: 2px; padding: 0 6px 7px; overflow-y: auto; line-height: 22px; }
+.quick-row { height: 22px; padding: 0 4px 0 9px; display: flex; align-items: center; border-radius: 4px; white-space: nowrap; cursor: pointer; }
+.quick-row:hover { background: var(--vscode-list-hoverBackground); }
+.quick-row.focused { color: var(--vscode-quickInputList-focusForeground); background: var(--vscode-quickInputList-focusBackground); }
+.quick-row .text { flex: 1; }
+.quick-separator { flex: none; margin: 0 24px 0 4px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+.quick-row.focused .quick-separator { color: inherit; }
+
+/* ---- Search view ---- */
+
+.search-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* VS Code keeps a row under the input for the files to include, which this view does not have. */
+.search-widget { flex: none; margin: 0 8px 0 2px; padding: 6px 0 19px 18px; }
+.search-widget input { height: 24px; padding: 3px 66px 3px 6px; }
+.search-widget .controls { position: absolute; top: 2px; right: 1px; display: flex; }
+.search-widget .toggle { box-sizing: border-box; width: 20px; height: 20px; margin-left: 2px; padding: 1px; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.search-widget .toggle:hover { background: var(--vscode-inputOption-hoverBackground); }
+.search-widget .toggle.checked { color: var(--vscode-inputOption-activeForeground); border-color: var(--vscode-inputOption-activeBorder); background: var(--vscode-inputOption-activeBackground); }
+.search-view .message { flex: none; margin-top: -5px; padding: 0 22px 8px; color: var(--vscode-search-resultsInfoForeground); }
+.search-view .message:empty { display: none; }
+.search-view .results { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.search-view .count { margin: 0 8px 0 6px; }
+.row.match { padding-left: 38px; }
+.row.match .preview { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.row.match .found { background: var(--vscode-editor-findMatchHighlightBackground); }
+
+/* ---- what the editor area shows in place of text ---- */
+
+/* ---- images ---- */
+
+/* An image in the editor area, or its two versions side by side. The squares
+   behind it are the ones VS Code's image preview draws under transparency. */
+#image { position: absolute; inset: 0; display: flex; }
+#image[hidden] { display: none; }
+.image-side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.image-side + .image-side { border-left: 1px solid var(--card-border); }
+/* A version that does not exist gets the stripes Monaco draws beside added lines. */
+.image-side.absent { background: repeating-linear-gradient(-45deg, var(--vscode-diffEditor-diagonalFill) 0 1px, transparent 1px 6px); }
+.image-frame { flex: 1; min-height: 0; padding: 20px; display: flex; align-items: center; justify-content: center; color: var(--vscode-descriptionForeground); }
+.image-frame img { max-width: 100%; max-height: 100%; object-fit: contain; background: repeating-conic-gradient(var(--image-squares) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.image-caption { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 12px; color: var(--vscode-descriptionForeground); border-top: 1px solid var(--card-border); }
+
+#notice { position: absolute; inset: 0; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; color: var(--vscode-descriptionForeground); user-select: text; }
+#notice p { margin: 0; max-width: 560px; }
+#notice .button { padding: 4px 14px; border-radius: 4px; cursor: pointer; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+
+#banner { flex: none; padding: 6px 12px; white-space: pre-wrap; background: var(--vscode-inputValidation-infoBackground); user-select: text; }
+.item.warning { color: var(--vscode-errorForeground); }
+
+/* ---- the window without a repo ---- */
+
+.no-repo #activitybar, .no-repo #sidebar, .no-repo #sash, .no-repo #editor { display: none; }
+#welcome { flex: 1; padding: 56px 72px; overflow-y: auto; }
+#welcome h1 { margin: 0 0 4px; font-size: 36px; font-weight: 400; }
+#welcome h2 { margin: 32px 0 8px; font-size: 19px; font-weight: 400; white-space: normal; }
+#welcome p { margin: 0; color: var(--vscode-descriptionForeground); }
+#welcome code { font-family: "JetBrains Mono", Consolas, monospace; }
+#welcome li { line-height: 26px; }
+#welcome a { color: var(--vscode-textLink-foreground); cursor: pointer; }

@@ -69,3 +69,10 @@ export function rowSvg({ commit, input, output }, isHead) {
   const width = W * (Math.max(input.length, output.length, 1) + 1);
   return `<svg class="graph" width="${width}" height="${H}">${body}</svg>`;
 }
+
+/** The lines that pass beside the rows listed under an expanded commit. */
+export function throughSvg({ input, output }) {
+  const body = output.map((lane, index) => path(`M ${W * (index + 1)} 0 V ${H}`, lane.color)).join('');
+  const width = W * (Math.max(input.length, output.length, 1) + 1);
+  return `<svg class="graph" width="${width}" height="${H}">${body}</svg>`;
+}

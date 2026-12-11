@@ -28,29 +28,57 @@ const GRAMMARS = {
   markdown: () => import('@shikijs/langs/markdown'),
   toml: () => import('@shikijs/langs/toml'),
   json: () => import('@shikijs/langs/json'),
+  jsonc: () => import('@shikijs/langs/jsonc'),
   javascript: () => import('@shikijs/langs/javascript'),
   typescript: () => import('@shikijs/langs/typescript'),
   tsx: () => import('@shikijs/langs/tsx'),
   jsx: () => import('@shikijs/langs/jsx'),
   css: () => import('@shikijs/langs/css'),
+  scss: () => import('@shikijs/langs/scss'),
+  less: () => import('@shikijs/langs/less'),
   html: () => import('@shikijs/langs/html'),
+  vue: () => import('@shikijs/langs/vue'),
+  svelte: () => import('@shikijs/langs/svelte'),
   yaml: () => import('@shikijs/langs/yaml'),
   shellscript: () => import('@shikijs/langs/shellscript'),
   python: () => import('@shikijs/langs/python'),
+  go: () => import('@shikijs/langs/go'),
+  java: () => import('@shikijs/langs/java'),
+  kotlin: () => import('@shikijs/langs/kotlin'),
+  c: () => import('@shikijs/langs/c'),
+  cpp: () => import('@shikijs/langs/cpp'),
+  csharp: () => import('@shikijs/langs/csharp'),
+  php: () => import('@shikijs/langs/php'),
+  ruby: () => import('@shikijs/langs/ruby'),
+  swift: () => import('@shikijs/langs/swift'),
+  lua: () => import('@shikijs/langs/lua'),
+  sql: () => import('@shikijs/langs/sql'),
+  xml: () => import('@shikijs/langs/xml'),
+  powershell: () => import('@shikijs/langs/powershell'),
+  bat: () => import('@shikijs/langs/bat'),
+  ini: () => import('@shikijs/langs/ini'),
+  diff: () => import('@shikijs/langs/diff'),
+  graphql: () => import('@shikijs/langs/graphql'),
+  bicep: () => import('@shikijs/langs/bicep'),
+  terraform: () => import('@shikijs/langs/terraform'),
+  proto: () => import('@shikijs/langs/proto'),
+  docker: () => import('@shikijs/langs/docker'),
+  make: () => import('@shikijs/langs/make'),
 };
 
 // VS Code runs grammars on the Oniguruma regex engine, a WASM module that
 // costs about 7 MB once started. Shiki can also run them on the browser's own
 // regex engine. A grammar uses that one only after check-engines.mjs showed
-// the same colors from both; the grammars listed here did not pass.
-const NEEDS_ONIGURUMA = new Set(['markdown', 'shellscript']);
+// the same colors from both on tens of thousands of lines. Markdown and
+// shellscript were checked and differ. The rest were not checked yet.
+const SAME_ON_BROWSER_ENGINE = new Set(['rust', 'toml', 'json', 'javascript', 'typescript', 'tsx', 'jsx', 'css', 'html', 'yaml', 'python']);
 
 let themes;
 let theme;
 const highlighters = {};
 
 function highlighterFor(id) {
-  const engine = NEEDS_ONIGURUMA.has(id) ? 'oniguruma' : 'javascript';
+  const engine = SAME_ON_BROWSER_ENGINE.has(id) || id === 'plaintext' ? 'javascript' : 'oniguruma';
   highlighters[engine] ??= createHighlighterCore({
     themes,
     langs: [],

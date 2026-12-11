@@ -1,268 +1,119 @@
 import '@vscode/codicons/dist/codicon.css';
-import { useIcons, fileIcon, folderIcon, LANGUAGE_BY_EXTENSION } from './icons.js';
-import { lanes, rowSvg } from './graph.js';
+import { connect, ask, askAgain } from './agent.js';
+import { openDocument, closeDocument, refreshOpen, initEditor, onEditorClick, applyEditorTheme, findInDocument, selectedText, asImage } from './editor.js';
+import { explorerView, filesChanged, statusChanged, statusOf, lazyFolder } from './explorer.js';
+import { loadIcons } from './icons.js';
+import { languageOf, LANGUAGE_LABEL } from './languages.js';
+import { quickOpen } from './quickopen.js';
+import { scmView } from './scm.js';
+import { renderSearch, focusSearch, initSearch } from './search.js';
+import { $, esc, baseName, repo, state, THEMES } from './store.js';
 
-const $ = (selector) => document.querySelector(selector);
-const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
-const dirName = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+const { invoke } = window.__TAURI__.core;
 
-const THEMES = [{ id: 'monokai', label: 'Monokai One Dark Vivid' }, { id: 'terminal-pro', label: 'Terminal Pro' }];
-const STATUS_CLASS = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', U: 'untracked' };
-// Which status a folder shows when its files have different ones. Same order as VS Code's git extension.
-const STATUS_WEIGHT = { U: 7, A: 5, R: 5, D: 4, M: 2 };
-const DIFF_SUFFIX = { staged: 'Index', changes: 'Working Tree' };
+const VIEWS = { explorer: ['files', 'Explorer'], search: ['search-large', 'Search'], scm: ['source-control', 'Source Control'] };
+const LOG_PAGE = 200;
+const OTHER_GROUP = { staged: 'changes', changes: 'staged' };
+const byPath = (list) => [...list].sort((a, b) => (a.path < b.path ? -1 : 1));
 
-const state = {
-  view: 'scm',
-  collapsed: new Set(),
-  expandedDirs: new Set(),
-  selected: null,
-  open: null,
-  theme: 0,
-  inline: false,
-  hiddenLines: false,
-  follow: false,
-};
-
-let repo;
-// Monaco is most of the page's code. It loads after the first frame, and each
-// editor is created the first time something needs it.
-let editors;
-let diffEditor;
-let codeEditor;
-
-function loadEditors() {
-  editors ??= import('./monaco.js').then(async (module) => {
-    const monaco = await module.startMonaco(THEMES[state.theme].id);
-    return { ...module, monaco };
-  });
-  return editors;
-}
-
-// ---- sidebar rows ----------------------------------------------------------
-
-function row({ key, depth, twistie, icon, name, description, status, dot, leafSpace = false }) {
-  const pad = depth * 8;
-  const twistieHtml = twistie
-    ? `<div class="twistie codicon codicon-chevron-${twistie === 'open' ? 'down' : 'right'}" style="padding-left:${pad}px"></div>`
-    : `<div class="twistie" style="width:${pad + (leafSpace ? 22 : 0)}px"></div>`;
-  const guides = Array.from({ length: depth - 1 }, (_, i) => `<i class="guide" style="left:${16 + i * 8}px"></i>`).join('');
-  const statusClass = status ? ` git-${STATUS_CLASS[status]}` : '';
-  return `<div class="row${statusClass}${state.selected === key ? ' selected' : ''}" data-key="${esc(key)}">${guides}${twistieHtml}
-    <div class="label">${icon ? `<img class="icon" src="${icon}" alt="">` : ''}<span class="text"><span class="name">${name}</span>${description ? `<span class="description">${esc(description)}</span>` : ''}</span></div>
-    ${status && dot ? '<span class="badge-dot codicon codicon-circle-filled"></span>' : ''}${status && !dot ? `<span class="badge-letter">${status}</span>` : ''}</div>`;
-}
-
-function paneHeader(id, title) {
-  const open = !state.collapsed.has(id);
-  return `<div class="pane-header" data-pane="${id}"><div class="codicon codicon-chevron-${open ? 'down' : 'right'}"></div><h3>${esc(title)}</h3></div>`;
-}
-
-// ---- Source Control view ---------------------------------------------------
-
-function changeGroup(id, title, list) {
-  if (!list.length) return '';
-  const open = !state.collapsed.has(id);
-  const header = `<div class="row group" data-group="${id}"><div class="twistie codicon codicon-chevron-${open ? 'down' : 'right'}" style="padding-left:8px"></div>
-    <div class="label"><span class="text"><span class="name">${title}</span></span></div><span class="count">${list.length}</span></div>`;
-  const byPath = [...list].sort((a, b) => (a.path < b.path ? -1 : 1));
-  const rows = open ? byPath.map((change) => row({
-    key: `${id}:${change.path}`, depth: 2, icon: fileIcon(baseName(change.path)),
-    name: esc(baseName(change.path)), description: dirName(change.path), status: change.status,
-  })).join('') : '';
-  return header + rows;
-}
-
-function graphRows() {
-  return lanes(repo.commits).map((item, index) => {
-    const { commit } = item;
-    const head = index === 0;
-    const badge = head ? `<div class="ref"><span class="codicon codicon-target"></span><span>${esc(repo.branch)}</span></div>` : '';
-    return `<div class="row history${head ? ' current' : ''}${state.selected === `commit:${commit.id}` ? ' selected' : ''}" data-key="commit:${commit.id}">
-      ${rowSvg(item, head)}<div class="label"><span class="text"><span class="name">${esc(commit.subject)}</span><span class="description">${esc(commit.author)}</span></span></div>${badge}</div>`;
-  }).join('');
-}
-
-function scmView() {
-  const changesOpen = !state.collapsed.has('pane:changes');
-  const graphOpen = !state.collapsed.has('pane:graph');
-  return `<div class="pane${changesOpen ? ' open' : ''}">${paneHeader('pane:changes', 'Changes')}
-      ${changesOpen ? `<div class="pane-body">${changeGroup('staged', 'Staged Changes', repo.staged)}${changeGroup('changes', 'Changes', repo.changes)}</div>` : ''}</div>
-    <div class="pane${graphOpen ? ' open' : ''}">${paneHeader('pane:graph', 'Graph')}
-      ${graphOpen ? `<div class="pane-body">${graphRows()}</div>` : ''}</div>`;
-}
-
-// ---- Explorer --------------------------------------------------------------
-
-function buildTree() {
-  const root = { dirs: new Map(), files: [] };
-  for (const path of Object.keys(repo.files)) {
-    const parts = path.split('/');
-    let node = root;
-    for (const part of parts.slice(0, -1)) {
-      if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
-      node = node.dirs.get(part);
-    }
-    node.files.push(parts.at(-1));
-  }
-  return root;
-}
-
-function statusOf(path) {
-  return repo.changes.find((c) => c.path === path)?.status ?? repo.staged.find((c) => c.path === path)?.status;
-}
-
-function folderStatus(prefix) {
-  let best;
-  for (const change of [...repo.changes, ...repo.staged]) {
-    if (!change.path.startsWith(`${prefix}/`) || !(change.path in repo.files)) continue;
-    if (!best || STATUS_WEIGHT[change.status] > STATUS_WEIGHT[best]) best = change.status;
-  }
-  return best;
-}
-
-function explorerRows(node, prefix, depth) {
-  let html = '';
-  for (const first of [...node.dirs.keys()].sort()) {
-    // A folder whose only child is another folder shares one row with it, as in VS Code.
-    const names = [first];
-    let dir = node.dirs.get(first);
-    while (dir.files.length === 0 && dir.dirs.size === 1) {
-      const [only] = dir.dirs.keys();
-      names.push(only);
-      dir = dir.dirs.get(only);
-    }
-    const path = prefix + names.join('/');
-    const open = state.expandedDirs.has(path);
-    html += row({
-      key: `dir:${path}`, depth, twistie: open ? 'open' : 'closed', icon: folderIcon(names.at(-1), open),
-      name: names.map(esc).join('<span class="separator">/</span>'), status: folderStatus(path), dot: true,
-    });
-    if (open) html += explorerRows(dir, `${path}/`, depth + 1);
-  }
-  for (const name of node.files.sort()) {
-    const path = prefix + name;
-    html += row({ key: `file:${path}`, depth, icon: fileIcon(name), name: esc(name), status: statusOf(path), leafSpace: true });
-  }
-  return html;
-}
-
-function explorerView() {
-  const open = !state.collapsed.has('pane:files');
-  return `<div class="pane${open ? ' open' : ''}">${paneHeader('pane:files', repo.repo)}
-    ${open ? `<div class="pane-body">${explorerRows(buildTree(), '', 1)}</div>` : ''}</div>`;
-}
-
-// ---- editor area -----------------------------------------------------------
-
-function action(id, icon, title, checked = false) {
-  return `<a class="action codicon codicon-${icon}${checked ? ' checked' : ''}" data-action="${id}" title="${title}"></a>`;
-}
-
-function renderEditorChrome() {
-  const { open } = state;
-  $('#editor').classList.toggle('empty', !open);
-  if (!open) return;
-  const name = baseName(open.path);
-  const title = open.kind === 'diff' ? `${name} (${open.status === 'U' ? 'Untracked' : open.status === 'D' ? 'Deleted' : DIFF_SUFFIX[open.group]})` : name;
-  const statusClass = open.status ? ` git-${STATUS_CLASS[open.status]}` : '';
-  $('#tabs').innerHTML = `<div class="tab${statusClass}"><img class="icon" src="${fileIcon(name)}" alt=""><span class="name">${esc(title)}</span>
-    ${open.status ? `<span class="badge-letter">${open.status}</span>` : ''}<a class="action codicon codicon-close" data-action="close" title="Close"></a></div>`;
-  $('#actions').innerHTML = (open.kind === 'diff'
-    ? action('previous', 'arrow-up', 'Previous Change') + action('next', 'arrow-down', 'Next Change')
-      + action('hidden', 'map', 'Collapse Unchanged Regions', state.hiddenLines)
-      + action('inline', state.inline ? 'diff-single' : 'diff-multiple', state.inline ? 'Side by Side View' : 'Inline View')
-    : '') + action('follow', 'eye', 'Follow Mode', state.follow);
-  const parts = open.path.split('/');
-  $('#breadcrumbs').innerHTML = parts.map((part, i) => (i === parts.length - 1
-    ? `<div class="crumb"><img class="icon" src="${fileIcon(part)}" alt="">${esc(part)}</div>`
-    : `<div class="crumb">${esc(part)}<span class="codicon codicon-chevron-right"></span></div>`)).join('');
-}
-
-const models = [];
-
-async function openDocument(open) {
-  state.open = open;
-  renderEditorChrome();
-  renderStatusBar();
-  const extension = open.path.slice(open.path.lastIndexOf('.') + 1).toLowerCase();
-  const language = LANGUAGE_BY_EXTENSION[extension] ?? 'plaintext';
-  const { monaco, useLanguage, recolorRemovedLines, EDITOR_OPTIONS, DIFF_OPTIONS } = await loadEditors();
-  await useLanguage(language);
-  if (state.open !== open) return;
-  const stale = models.splice(0);
-  const model = (text) => { const m = monaco.editor.createModel(text, language); models.push(m); return m; };
-  $('#diff').hidden = open.kind !== 'diff';
-  $('#code').hidden = open.kind !== 'file';
-  // Each editor lets go of its models before they are disposed below.
-  if (open.kind === 'diff') {
-    diffEditor ??= monaco.editor.createDiffEditor($('#diff'), { ...DIFF_OPTIONS, renderSideBySide: !state.inline, hideUnchangedRegions: { enabled: state.hiddenLines } });
-    const original = model(open.old);
-    recolorRemovedLines(original);
-    diffEditor.setModel({ original, modified: model(open.new) });
-    codeEditor?.setModel(null);
-  } else {
-    codeEditor ??= monaco.editor.create($('#code'), EDITOR_OPTIONS);
-    codeEditor.setModel(model(repo.files[open.path]));
-    diffEditor?.setModel(null);
-  }
-  for (const m of stale) m.dispose();
-}
-
-function closeDocument() {
-  state.open = null;
-  diffEditor?.setModel(null);
-  codeEditor?.setModel(null);
-  for (const m of models.splice(0)) m.dispose();
-  $('#diff').hidden = true;
-  $('#code').hidden = true;
-}
+let session;
+/** Where each pane was scrolled to, kept while the sidebar is drawn again. */
+const scroll = {};
 
 // ---- chrome ----------------------------------------------------------------
 
 function renderActivityBar() {
-  const count = repo.staged.length + repo.changes.length;
-  const item = (view, icon, title, badge) => `<li class="${state.view === view ? 'checked' : ''}" data-view="${view}" title="${title}">
-    <a class="codicon codicon-${icon}"></a>${badge ? `<span class="badge">${badge}</span>` : ''}</li>`;
-  $('#activitybar').innerHTML = `<ul>${item('explorer', 'files', 'Explorer')}${item('scm', 'source-control', 'Source Control', count)}</ul>`;
+  const count = repo.staged.length + repo.changes.length + repo.merge.length;
+  $('#activitybar').innerHTML = `<ul>${Object.entries(VIEWS).map(([view, [icon, title]]) => `<li class="${state.view === view ? 'checked' : ''}" data-view="${view}" title="${title}">
+    <a class="codicon codicon-${icon}"></a>${view === 'scm' && count ? `<span class="badge">${count}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
 function renderSidebar() {
-  $('#sidebar-title').textContent = state.view === 'scm' ? 'Source Control' : 'Explorer';
-  $('#sidebar-content').dataset.view = state.view;
-  $('#sidebar-content').innerHTML = state.view === 'scm' ? scmView() : explorerView();
+  const content = $('#sidebar-content');
+  for (const body of content.querySelectorAll('[data-scroll]')) scroll[body.dataset.scroll] = body.scrollTop;
+  $('#sidebar-title').textContent = VIEWS[state.view][1];
+  if (state.view === 'search') {
+    if (content.dataset.view !== 'search') content.innerHTML = '';
+    content.dataset.view = 'search';
+    return renderSearch(content);
+  }
+  content.dataset.view = state.view;
+  content.innerHTML = state.view === 'scm' ? scmView() : explorerView();
+  for (const body of content.querySelectorAll('[data-scroll]')) body.scrollTop = scroll[body.dataset.scroll] ?? 0;
 }
 
 function renderStatusBar() {
   const dirty = (repo.changes.length ? '*' : '') + (repo.staged.length ? '+' : '');
-  const language = state.open ? LANGUAGE_BY_EXTENSION[state.open.path.split('.').pop()] ?? 'Plain Text' : '';
-  $('#statusbar').innerHTML = `<div class="items">
-      <a class="item"><span class="codicon codicon-remote"></span>WSL: Ubuntu</a>
+  const language = state.open && !asImage(state.open) && languageOf(baseName(state.open.path));
+  const label = language && (LANGUAGE_LABEL[language] ?? language[0].toUpperCase() + language.slice(1));
+  const link = repo.connected
+    ? `<a class="item" title="${esc(session.repo)}"><span class="codicon codicon-remote"></span>WSL: ${esc(session.distro)}</a>`
+    : '<a class="item warning" data-action="reconnect" title="Connect to the Agent again"><span class="codicon codicon-debug-disconnect"></span>Disconnected</a>';
+  $('#statusbar').innerHTML = `<div class="items">${link}
       <a class="item"><span class="codicon codicon-git-branch"></span>${esc(repo.branch)}${dirty}</a></div>
-    <div class="items">${language ? `<a class="item">${language[0].toUpperCase()}${language.slice(1)}</a>` : ''}
+    <div class="items">${label ? `<a class="item">${label}</a>` : ''}
       <a class="item" data-action="theme" title="Switch Theme"><span class="codicon codicon-color-mode"></span>${THEMES[state.theme].label}</a></div>`;
 }
 
-function applyTheme() {
-  document.body.className = `theme-${THEMES[state.theme].id}`;
-  editors?.then(({ setTheme }) => setTheme(THEMES[state.theme].id));
+function showView(view) {
+  state.view = view;
+  renderActivityBar();
+  renderSidebar();
 }
 
 /** Tells the benchmark script that a moment was reached, once it is painted. */
 function mark(name) {
   return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    window.__TAURI__?.core.invoke('mark', { name });
+    invoke('mark', { name });
     done();
   })));
 }
 
-// ---- events ----------------------------------------------------------------
+// ---- what the user opens ---------------------------------------------------
 
-function onSidebarClick(event) {
-  const pane = event.target.closest('[data-pane]');
-  const group = event.target.closest('[data-group]');
-  const toggled = pane?.dataset.pane ?? group?.dataset.group;
+const openChange = (group, change) => openDocument({ kind: 'diff', group, ...change });
+
+function openFile(path, place) {
+  return openDocument({ kind: 'file', path, status: statusOf(path), place });
+}
+
+async function toggleFolder(path) {
+  if (state.expandedDirs.delete(path)) return;
+  state.expandedDirs.add(path);
+  if (!lazyFolder(path)) return;
+  repo.lazy.set(path, await ask('list', { path }));
+  filesChanged();
+}
+
+async function toggleCommit(id) {
+  if (state.expandedCommits.delete(id)) return;
+  state.expandedCommits.add(id);
+  if (repo.commitChanges.has(id)) return;
+  renderSidebar();
+  const commit = repo.commits.find((c) => c.id === id);
+  repo.commitChanges.set(id, await ask('commit', { commit: id, parent: commit.parents[0] }));
+}
+
+/** What a click on each kind of sidebar row does. The kind is the row key up to its first colon. */
+const ROW_CLICK = {
+  dir: toggleFolder,
+  file: (path) => { openFile(path); },
+  staged: (path) => { openChange('staged', repo.staged.find((c) => c.path === path)); },
+  changes: (path) => { openChange('changes', repo.changes.find((c) => c.path === path)); },
+  // A file in conflict is shown as it is in the working tree, with its markers.
+  merge: (path) => { openDocument({ kind: 'file', path, status: '!' }); },
+  commit: toggleCommit,
+  commitfile: (value) => {
+    const id = value.slice(0, value.indexOf(':'));
+    const change = repo.commitChanges.get(id).find((c) => c.path === value.slice(id.length + 1));
+    const parent = repo.commits.find((c) => c.id === id).parents[0];
+    openDocument({ kind: 'diff', group: 'commit', commit: id, parent, ...change });
+  },
+};
+
+async function onSidebarClick(event) {
+  if (state.view === 'search') return;
+  const toggled = event.target.closest('[data-pane]')?.dataset.pane ?? event.target.closest('[data-group]')?.dataset.group;
   if (toggled) {
     state.collapsed.has(toggled) ? state.collapsed.delete(toggled) : state.collapsed.add(toggled);
     return renderSidebar();
@@ -270,34 +121,178 @@ function onSidebarClick(event) {
   const key = event.target.closest('[data-key]')?.dataset.key;
   if (!key) return;
   state.selected = key;
-  const [kind, value] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-  if (kind === 'dir') state.expandedDirs.has(value) ? state.expandedDirs.delete(value) : state.expandedDirs.add(value);
+  // Choosing by hand ends Follow mode.
+  state.follow = false;
+  const kind = key.slice(0, key.indexOf(':'));
+  const done = ROW_CLICK[kind](key.slice(kind.length + 1));
   renderSidebar();
-  if (kind === 'staged' || kind === 'changes') {
-    const change = repo[kind].find((c) => c.path === value);
-    openDocument({ kind: 'diff', group: kind, ...change });
-  } else if (kind === 'file') {
-    openDocument({ kind: 'file', path: value, status: statusOf(value) });
+  await done;
+  renderSidebar();
+}
+
+async function loadMoreCommits(event) {
+  const body = event.target;
+  if (body.dataset?.scroll !== 'pane:graph' || !repo.moreCommits) return;
+  if (body.scrollTop + body.clientHeight < body.scrollHeight - 200) return;
+  repo.moreCommits = false;
+  const more = await ask('log', { skip: repo.commits.length, count: LOG_PAGE });
+  repo.commits = [...repo.commits, ...more];
+  repo.moreCommits = more.length === LOG_PAGE;
+  renderSidebar();
+}
+
+// ---- Live ------------------------------------------------------------------
+
+let refreshing = false;
+let pending;
+
+/** After the Changes changed, keeps the open Diff on its Change or moves it to the next one. */
+function settleOpen(indexBefore, changedPaths) {
+  const { open } = state;
+  // Follow mode opens the Change that was modified last. The Agent lists the paths oldest first.
+  const followed = state.follow && changedPaths.findLast((path) => repo.changes.some((c) => c.path === path) || repo.staged.some((c) => c.path === path));
+  if (followed && followed !== open?.path) {
+    const group = repo.changes.some((c) => c.path === followed) ? 'changes' : 'staged';
+    state.selected = `${group}:${followed}`;
+    return openChange(group, repo[group].find((c) => c.path === followed));
+  }
+  if (!open) return undefined;
+  if (open.kind !== 'diff' || open.group === 'commit') return refreshOpen();
+  let { group } = open;
+  let change = repo[group].find((c) => c.path === open.path);
+  if (!change) {
+    // Staging or unstaging moved it to the other group. Otherwise it is gone,
+    // and the Change that took its place in the list is next.
+    group = OTHER_GROUP[group];
+    change = repo[group].find((c) => c.path === open.path);
+    if (!change) {
+      group = repo[open.group].length ? open.group : group;
+      const list = byPath(repo[group]);
+      change = list[Math.min(indexBefore, list.length - 1)];
+    }
+  }
+  if (!change) return closeDocument();
+  if (group === open.group && change.path === open.path && change.status === open.status && change.from === open.from) return refreshOpen();
+  state.selected = `${group}:${change.path}`;
+  return openChange(group, change);
+}
+
+/** Asks the Agent for the repo again and draws what changed. */
+async function refresh(changedPaths = []) {
+  if (refreshing) {
+    pending = [...(pending ?? []), ...changedPaths];
+    return;
+  }
+  refreshing = true;
+  try {
+    const count = Math.max(LOG_PAGE, repo.commits.length);
+    const before = { status: repo.status, listing: repo.listing, log: repo.log };
+    const [status, listing, log] = await Promise.all([
+      askAgain('status', 'status', {}), askAgain('files', 'files', {}), askAgain('log', 'log', { skip: 0, count }),
+    ]);
+    const open = state.open;
+    const indexBefore = open?.kind === 'diff' && repo[open.group] ? byPath(repo[open.group]).findIndex((c) => c.path === open.path) : 0;
+    if (status !== before.status) {
+      Object.assign(repo, status, { status });
+      statusChanged();
+    }
+    if (listing !== before.listing) {
+      Object.assign(repo, listing, { listing });
+      filesChanged();
+    }
+    if (log !== before.log) Object.assign(repo, { commits: log, log, moreCommits: log.length === count });
+    if (status !== before.status || listing !== before.listing || log !== before.log) {
+      renderActivityBar();
+      renderSidebar();
+      renderStatusBar();
+    }
+    const selected = state.selected;
+    await settleOpen(indexBefore, changedPaths);
+    if (state.selected !== selected) renderSidebar();
+  } finally {
+    refreshing = false;
+    if (pending) {
+      const paths = pending;
+      pending = undefined;
+      refresh(paths);
+    }
   }
 }
 
-const ACTIONS = {
-  close: closeDocument,
-  previous: () => diffEditor.goToDiff('previous'),
-  next: () => diffEditor.goToDiff('next'),
-  hidden: () => { state.hiddenLines = !state.hiddenLines; diffEditor.updateOptions({ hideUnchangedRegions: { enabled: state.hiddenLines } }); },
-  inline: () => { state.inline = !state.inline; diffEditor.updateOptions({ renderSideBySide: !state.inline }); },
-  follow: () => { state.follow = !state.follow; },
-  theme: () => { state.theme = (state.theme + 1) % THEMES.length; applyTheme(); },
+function onAgentEvent(message) {
+  if (message.event === 'hello') {
+    repo.connected = true;
+    repo.name = message.name;
+    if (message.version !== session.version) {
+      $('#banner').hidden = false;
+      $('#banner').textContent = `The Agent is version ${message.version} and the Viewer is ${session.version}. Run install.sh again.`;
+    }
+    refresh().then(firstLoad);
+  } else if (message.event === 'changed') {
+    refresh(message.paths);
+  } else if (message.event === 'closed' || message.event === 'fatal') {
+    repo.connected = false;
+    $('#banner').hidden = false;
+    $('#banner').textContent = message.message || 'The Agent stopped. Click "Disconnected" in the Status bar to start it again.';
+    renderStatusBar();
+  }
+}
+
+let loaded = false;
+
+async function firstLoad() {
+  renderStatusBar();
+  if (loaded) return;
+  loaded = true;
+  const first = repo.changes.find((c) => c.status === 'M') ?? repo.changes[0] ?? repo.staged[0];
+  if (first) {
+    const group = repo.changes.includes(first) ? 'changes' : 'staged';
+    state.selected = `${group}:${first.path}`;
+    renderSidebar();
+    await openChange(group, first);
+  }
+  await mark('diff_shown');
+}
+
+// ---- keyboard --------------------------------------------------------------
+
+/** VS Code's shortcuts. The key is Ctrl, then Shift when it is held, then the letter. */
+const SHORTCUTS = {
+  'ctrl+p': () => quickOpen(openFile),
+  'ctrl+shift+f': () => {
+    const seed = selectedText();
+    showView('search');
+    focusSearch($('#sidebar-content'), seed);
+  },
+  'ctrl+f': findInDocument,
+  'ctrl+shift+e': () => showView('explorer'),
+  'ctrl+shift+g': () => showView('scm'),
 };
 
-function onAction(event) {
-  const id = event.target.closest('[data-action]')?.dataset.action;
-  if (!id) return;
-  ACTIONS[id]();
-  renderEditorChrome();
-  renderStatusBar();
+function onKeyDown(event) {
+  if (!event.ctrlKey || event.altKey || event.metaKey) return;
+  const shortcut = SHORTCUTS[`ctrl+${event.shiftKey ? 'shift+' : ''}${event.key.toLowerCase()}`];
+  if (!shortcut) return;
+  // Inside an editor, Monaco opens its own find box.
+  if (shortcut === findInDocument && event.target.closest?.('.monaco-editor')) return;
+  event.preventDefault();
+  shortcut();
 }
+
+// ---- start -----------------------------------------------------------------
+
+const STATUS_ACTIONS = {
+  theme: () => {
+    state.theme = (state.theme + 1) % THEMES.length;
+    document.body.className = `theme-${THEMES[state.theme].id}`;
+    applyEditorTheme();
+    renderStatusBar();
+  },
+  reconnect: () => {
+    $('#banner').hidden = true;
+    connect(onAgentEvent);
+  },
+};
 
 function wireSash() {
   const sash = $('#sash');
@@ -310,33 +305,41 @@ function wireSash() {
   });
 }
 
+/** Without a repo, the window lists the Recent repos. */
+function showRecent(recent) {
+  document.body.classList.add('no-repo');
+  $('#welcome').hidden = false;
+  $('#welcome').innerHTML = `<h1>whatadiff</h1><p>Type <code>whatadiff</code> inside a git repo in WSL to open it here.</p>
+    ${recent.length ? '<h2>Recent</h2>' : ''}<ul>${recent.map((item, index) => `<li><a data-recent="${index}">${esc(baseName(item.repo))}</a><span class="description">${esc(item.repo)} · ${esc(item.distro)}</span></li>`).join('')}</ul>`;
+  $('#welcome').addEventListener('click', (event) => {
+    const index = event.target.closest('[data-recent]')?.dataset.recent;
+    if (index !== undefined) invoke('open_recent', { index: Number(index) });
+  });
+}
+
 async function main() {
-  repo = await (await fetch('fixture.json')).json();
-  useIcons(repo.icons);
-  for (const path of ['crates', 'crates/agent/src']) state.expandedDirs.add(path);
-  document.title = `${repo.repo} — ${repo.branch}`;
+  session = await invoke('session');
+  if (!session.repo) return showRecent(session.recent);
+  repo.name = baseName(session.repo);
+  initEditor(renderStatusBar);
+  initSearch(openFile);
   renderActivityBar();
   renderSidebar();
   renderStatusBar();
 
   $('#activitybar').addEventListener('click', (event) => {
     const view = event.target.closest('[data-view]')?.dataset.view;
-    if (!view) return;
-    state.view = view;
-    renderActivityBar();
-    renderSidebar();
+    if (view) showView(view);
   });
   $('#sidebar-content').addEventListener('click', onSidebarClick);
-  $('#editor').addEventListener('click', onAction);
-  $('#statusbar').addEventListener('click', onAction);
+  $('#sidebar-content').addEventListener('scroll', loadMoreCommits, true);
+  $('#editor').addEventListener('click', onEditorClick);
+  $('#statusbar').addEventListener('click', (event) => STATUS_ACTIONS[event.target.closest('[data-action]')?.dataset.action]?.());
+  window.addEventListener('keydown', onKeyDown, true);
   wireSash();
 
-  const first = repo.changes.find((c) => c.status === 'M') ?? repo.changes[0];
-  if (first) state.selected = `changes:${first.path}`;
-  renderSidebar();
-  await mark('first_frame');
-  if (first) await openDocument({ kind: 'diff', group: 'changes', ...first });
-  await mark('diff_shown');
+  await Promise.all([loadIcons(), mark('first_frame')]);
+  connect(onAgentEvent);
 }
 
 main();

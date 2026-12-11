@@ -5,6 +5,28 @@
   --vscode-editor-background: #192434;
   --vscode-foreground: #cccccc;
   --vscode-descriptionForeground: rgba(204, 204, 204, 0.7);
+  --vscode-input-background: #131c28;
+  --vscode-input-foreground: #cccccc;
+  --vscode-input-placeholderForeground: rgba(204, 204, 204, 0.5);
+  --vscode-inputOption-activeBackground: rgba(0, 127, 212, 0.4);
+  --vscode-inputOption-activeBorder: #007acc;
+  --vscode-inputOption-activeForeground: #ffffff;
+  --vscode-inputOption-hoverBackground: rgba(90, 93, 94, 0.5);
+  --vscode-quickInput-background: #131c28;
+  --vscode-quickInput-foreground: #cccccc;
+  --vscode-quickInputList-focusBackground: rgba(90, 99, 117, 0.31);
+  --vscode-quickInputList-focusForeground: #ffffff;
+  --vscode-list-highlightForeground: #929faf;
+  --vscode-editor-findMatchHighlightBackground: #314365;
+  --vscode-search-resultsInfoForeground: rgba(204, 204, 204, 0.65);
+  --vscode-scmGraph-historyItemRemoteRefColor: #b180d7;
+  --vscode-scmGraph-historyItemHoverDefaultLabelBackground: #4d4d4d;
+  --vscode-scmGraph-historyItemHoverDefaultLabelForeground: #cccccc;
+  --vscode-textLink-foreground: #3794ff;
+  --vscode-button-background: #ffffff;
+  --vscode-button-foreground: #314365;
+  --vscode-inputValidation-infoBackground: #063b49;
+  --vscode-errorForeground: #f48771;
   --vscode-icon-foreground: #c5c5c5;
   --vscode-focusBorder: #007fd4;
   --vscode-activityBar-foreground: #ffffff;
@@ -43,6 +65,8 @@
   --vscode-tree-indentGuidesStroke: #585858;
   --vscode-tree-inactiveIndentGuidesStroke: rgba(88, 88, 88, 0.4);
   --card-border: #2e3640;
+  --vscode-diffEditor-diagonalFill: #cccccc33;
+  --image-squares: rgb(20, 20, 20);
   --activity-indicator: rgba(90, 99, 117, 0.25);
 }
 
@@ -52,6 +76,28 @@
   --vscode-editor-background: #000000;
   --vscode-foreground: #f2f2f2;
   --vscode-descriptionForeground: rgba(242, 242, 242, 0.6);
+  --vscode-input-background: #111111;
+  --vscode-input-foreground: #f2f2f2;
+  --vscode-input-placeholderForeground: rgba(242, 242, 242, 0.45);
+  --vscode-inputOption-activeBackground: rgba(51, 187, 200, 0.35);
+  --vscode-inputOption-activeBorder: #33bbc8;
+  --vscode-inputOption-activeForeground: #ffffff;
+  --vscode-inputOption-hoverBackground: rgba(255, 255, 255, 0.14);
+  --vscode-quickInput-background: #111111;
+  --vscode-quickInput-foreground: #f2f2f2;
+  --vscode-quickInputList-focusBackground: rgba(255, 255, 255, 0.16);
+  --vscode-quickInputList-focusForeground: #ffffff;
+  --vscode-list-highlightForeground: #33bbc8;
+  --vscode-editor-findMatchHighlightBackground: rgba(234, 236, 35, 0.3);
+  --vscode-search-resultsInfoForeground: rgba(242, 242, 242, 0.65);
+  --vscode-scmGraph-historyItemRemoteRefColor: #f935f8;
+  --vscode-scmGraph-historyItemHoverDefaultLabelBackground: #333333;
+  --vscode-scmGraph-historyItemHoverDefaultLabelForeground: #f2f2f2;
+  --vscode-textLink-foreground: #33bbc8;
+  --vscode-button-background: #f2f2f2;
+  --vscode-button-foreground: #000000;
+  --vscode-inputValidation-infoBackground: #0b2f33;
+  --vscode-errorForeground: #fc391f;
   --vscode-icon-foreground: #cbcccd;
   --vscode-focusBorder: #33bbc8;
   --vscode-activityBar-foreground: #f2f2f2;
@@ -90,5 +136,7 @@
   --vscode-tree-indentGuidesStroke: #585858;
   --vscode-tree-inactiveIndentGuidesStroke: rgba(88, 88, 88, 0.4);
   --card-border: #2b2b2b;
+  --vscode-diffEditor-diagonalFill: #cbcccd26;
+  --image-squares: rgb(20, 20, 20);
   --activity-indicator: rgba(255, 255, 255, 0.14);
 }
