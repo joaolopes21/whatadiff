@@ -3,18 +3,58 @@ name = "whatadiff-viewer"
 version.workspace = true
 edition.workspace = true
 
+# Not "whatadiff", the name of the Agent's program, so a macOS build of both
+# does not write one over the other. install.sh names it whatadiff.exe on Windows.
 [[bin]]
-name = "whatadiff"
+name = "whatadiff-viewer"
 path = "src/main.rs"
 
-[build-dependencies]
-tauri-build = "2"
-
 [dependencies]
+anyhow = "1"
+futures = "0.3"
+imagesize = "0.15"
+regex = "1"
+rust-embed = { version = "8", features = ["compression", "debug-embed"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tauri = { version = "2", features = ["custom-protocol"] }
+serde_json = { version = "1", features = ["raw_value"] }
+similar = "2"
+usvg = "0.49"
+whatadiff-protocol = { path = "../protocol" }
+
+[dependencies.gpui-kit]
+version = "=0.13.0"
+default-features = false
+features = [
+    "gpui-pre",
+    "component",
+    "assets",
+    "tree-sitter-bash",
+    "tree-sitter-c",
+    "tree-sitter-cpp",
+    "tree-sitter-csharp",
+    "tree-sitter-css",
+    "tree-sitter-diff",
+    "tree-sitter-go",
+    "tree-sitter-graphql",
+    "tree-sitter-html",
+    "tree-sitter-java",
+    "tree-sitter-javascript",
+    "tree-sitter-kotlin",
+    "tree-sitter-lua",
+    "tree-sitter-make",
+    "tree-sitter-markdown",
+    "tree-sitter-php",
+    "tree-sitter-proto",
+    "tree-sitter-python",
+    "tree-sitter-ruby",
+    "tree-sitter-rust",
+    "tree-sitter-sql",
+    "tree-sitter-swift",
+    "tree-sitter-toml",
+    "tree-sitter-tsx",
+    "tree-sitter-typescript",
+    "tree-sitter-yaml",
+]
 
 [target.'cfg(windows)'.dependencies]
-webview2-com = "0.39"
-windows-core = "0.62"
+raw-window-handle = "0.6"

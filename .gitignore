@@ -1,12 +1,8 @@
 /target
 /.toolchain
-node_modules
 /.playwright-mcp
 
-# Built into the Viewer's page by viewer/web/build.sh
-/viewer/ui/app.js
-/viewer/ui/app.css
-/viewer/ui/editor.worker.js
-/viewer/ui/assets
-/viewer/ui/themes
+# Left in a checkout by the Viewer of v0.1.0, which was a web page
+node_modules
+/viewer/ui
 /viewer/gen

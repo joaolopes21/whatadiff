@@ -1,4 +1,4 @@
-param([string]$Exe, [string]$Out, [int]$Settle = 3000, [switch]$Keep)
+param([string]$Exe, [string]$Out, [string]$Arguments = "", [int]$Settle = 3000, [switch]$Keep)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -23,7 +23,9 @@ public class W {
 "@
 [W]::SetProcessDPIAware() | Out-Null
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $Exe -PassThru
+$start = @{ FilePath = $Exe; PassThru = $true }
+if ($Arguments) { $start.ArgumentList = $Arguments }
+$p = Start-Process @start
 while ($p.MainWindowHandle -eq 0 -and $sw.ElapsedMilliseconds -lt 20000) { Start-Sleep -Milliseconds 10; $p.Refresh() }
 "window_ms=" + $sw.ElapsedMilliseconds
 Start-Sleep -Milliseconds $Settle

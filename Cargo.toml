@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["agent", "viewer"]
+members = ["agent", "protocol", "viewer"]
 
 [workspace.package]
 version = "0.1.0"

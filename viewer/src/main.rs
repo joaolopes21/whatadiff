@@ -1,56 +1,63 @@
 #![windows_subsystem = "windows"]
 
-//! The Viewer: one Windows window on one repo. The page draws everything and
-//! speaks to the Agent by itself. This side starts the Agent inside WSL,
-//! carries the lines between the two, and keeps one window per repo.
+//! The Viewer: one window on one repo. It starts the Agent of the repo, asks
+//! it for the repo's state and draws it.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{BufRead, BufReader, Read, Write};
+mod agent;
+mod assets;
+mod editor;
+mod explorer;
+mod fuzzy;
+mod graph;
+mod icons;
+mod languages;
+mod picker;
+mod rows;
+mod scm;
+mod search;
+mod themes;
+mod workspace;
+
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use gpui_kit::{AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use tauri::ipc::{Channel, Response};
-use tauri::{Manager, State, WebviewWindow, WindowEvent};
 
 const RECENT_LIMIT: usize = 20;
 
-/// A repo to show: the WSL distro it is in, its path there, and the Agent
-/// program to start for it.
-#[derive(Serialize, Deserialize, Clone, PartialEq)]
-struct Target {
-    distro: String,
-    repo: String,
-    agent: String,
+/// A repo to show: the WSL distro it is in on Windows, its path, and the
+/// Agent program to start for it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Target {
+    #[serde(default)]
+    pub distro: Option<String>,
+    pub repo: String,
+    pub agent: String,
 }
 
-struct Agent {
-    child: Child,
-    stdin: ChildStdin,
+impl Target {
+    pub fn name(&self) -> &str {
+        self.repo.trim_end_matches('/').rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or("/")
+    }
 }
 
-struct Viewer {
-    target: Option<Target>,
-    recent: Vec<Target>,
-    agent: Mutex<Option<Agent>>,
-    /// The file that marks this window as the one of its repo. Held open until the Viewer ends.
-    claim: Option<std::fs::File>,
-}
-
-/// Reads `--distro <name> --repo <path> --agent <path>`, as the Launcher passes them.
+/// Reads `--repo <path> --agent <path>`, and `--distro <name>` on Windows, as the Launcher passes them.
 fn target_from_args() -> Option<Target> {
     let args: Vec<String> = std::env::args().collect();
     let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|at| args.get(at + 1)).cloned();
-    Some(Target { distro: value("--distro")?, repo: value("--repo")?, agent: value("--agent")? })
+    Some(Target { distro: value("--distro"), repo: value("--repo")?, agent: value("--agent")? })
 }
 
-/// The folder the install script puts the Viewer in. It also holds what the
-/// Viewer remembers.
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("whatadiff")
+/// The folder that holds what the Viewer remembers.
+pub fn home() -> PathBuf {
+    #[cfg(windows)]
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+    #[cfg(not(windows))]
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
+    base.join("whatadiff")
 }
 
 fn read_recent() -> Vec<Target> {
@@ -67,102 +74,25 @@ fn remember(target: &Target, mut recent: Vec<Target>) -> Vec<Target> {
     recent
 }
 
-#[tauri::command]
-fn session(viewer: State<Viewer>) -> serde_json::Value {
-    json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "distro": viewer.target.as_ref().map(|t| &t.distro),
-        "repo": viewer.target.as_ref().map(|t| &t.repo),
-        "recent": viewer.recent.iter().map(|t| json!({ "distro": t.distro, "repo": t.repo })).collect::<Vec<_>>(),
-    })
-}
-
-fn wsl(target: &Target) -> Command {
-    let mut command = Command::new("wsl.exe");
-    command.args(["-d", &target.distro, "--cd", &target.repo, "--exec", &target.agent, "agent"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-}
-
-/// Starts the Agent of this window's repo and sends every line it writes to
-/// the page. When the Agent ends, the page receives a `closed` event with
-/// whatever it, or `wsl.exe`, said that was not a message.
-#[tauri::command]
-fn connect(channel: Channel<Response>, viewer: State<Viewer>) -> Result<(), String> {
-    let target = viewer.target.as_ref().ok_or("this window has no repo")?;
-    let mut child = wsl(target)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not start wsl.exe: {e}"))?;
-    let stdin = child.stdin.take().expect("piped");
-    let mut stdout = BufReader::new(child.stdout.take().expect("piped"));
-    let mut stderr = child.stderr.take().expect("piped");
-    if let Some(mut previous) = viewer.agent.lock().unwrap().replace(Agent { child, stdin }) {
-        let _ = previous.child.kill();
-    }
-
-    std::thread::spawn(move || {
-        let mut noise = String::new();
-        let mut line = Vec::new();
-        while stdout.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
-            let text = String::from_utf8_lossy(&line);
-            if text.starts_with('{') {
-                // The page receives the line as the JSON it is, with no second encoding.
-                if channel.send(Response::new(text.trim_end().to_owned())).is_err() {
-                    return;
-                }
-            } else {
-                // wsl.exe reports its own errors in UTF-16.
-                noise.push_str(&text.replace('\0', ""));
-            }
-            line.clear();
+/// Opens one of the Recent repos in a window of its own.
+pub fn open_recent(target: &Target) {
+    if let Ok(program) = std::env::current_exe() {
+        let mut command = std::process::Command::new(program);
+        if let Some(distro) = &target.distro {
+            command.args(["--distro", distro]);
         }
-        let mut errors = Vec::new();
-        let _ = stderr.read_to_end(&mut errors);
-        noise.push_str(&String::from_utf8_lossy(&errors).replace('\0', ""));
-        let _ = channel.send(Response::new(json!({ "event": "closed", "message": noise.trim() }).to_string()));
-    });
-    Ok(())
+        let _ = command.args(["--repo", &target.repo, "--agent", &target.agent]).spawn();
+    }
 }
 
-#[tauri::command]
-fn send(line: String, viewer: State<Viewer>) -> Result<(), String> {
-    let mut agent = viewer.agent.lock().unwrap();
-    let agent = agent.as_mut().ok_or("the Agent is not running")?;
-    writeln!(agent.stdin, "{line}").and_then(|()| agent.stdin.flush()).map_err(|e| e.to_string())
-}
-
-/// Opens one of the Recent repos in a window of its own, and closes this one.
-#[tauri::command]
-fn open_recent(index: usize, viewer: State<Viewer>, app: tauri::AppHandle) -> Result<(), String> {
-    let target = viewer.recent.get(index).ok_or("no such Recent repo")?;
-    let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    Command::new(program)
-        .args(["--distro", &target.distro, "--repo", &target.repo, "--agent", &target.agent])
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    app.exit(0);
-    Ok(())
-}
-
-/// Called by the page when a moment worth timing is on screen. When the
-/// benchmark script set `WAD_T0` (launch time, epoch ms) and `WAD_OUT` (a file
-/// path), appends `name=elapsed_ms` to that file.
-#[tauri::command]
-fn mark(name: String) {
-    let (Ok(t0), Ok(out)) = (std::env::var("WAD_T0"), std::env::var("WAD_OUT")) else {
-        return;
-    };
+/// When the benchmark script set `WAD_T0` (launch time, epoch ms) and
+/// `WAD_OUT` (a file path), appends `name=elapsed_ms` to that file.
+pub fn mark(name: &str) {
+    let (Ok(t0), Ok(out)) = (std::env::var("WAD_T0"), std::env::var("WAD_OUT")) else { return };
     let Ok(t0) = t0.parse::<u128>() else { return };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(out) {
+        use std::io::Write;
         let _ = write!(file, "{name}={} ", now.saturating_sub(t0));
     }
 }
@@ -184,7 +114,7 @@ mod one_window {
     const SW_RESTORE: i32 = 9;
 
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn SetForegroundWindow(window: isize) -> i32;
         fn GetForegroundWindow() -> isize;
         fn GetWindowThreadProcessId(window: isize, process: *mut u32) -> u32;
@@ -194,7 +124,7 @@ mod one_window {
     }
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetCurrentThreadId() -> u32;
     }
 
@@ -202,14 +132,16 @@ mod one_window {
     /// Started from a terminal through WSL, this one may not. Sharing input
     /// with the window that is in front for a moment gives it that right.
     unsafe fn bring_to_front(window: isize) {
-        if IsIconic(window) != 0 {
-            ShowWindow(window, SW_RESTORE);
+        unsafe {
+            if IsIconic(window) != 0 {
+                ShowWindow(window, SW_RESTORE);
+            }
+            let front = GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
+            let here = GetCurrentThreadId();
+            AttachThreadInput(here, front, 1);
+            SetForegroundWindow(window);
+            AttachThreadInput(here, front, 0);
         }
-        let front = GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
-        let here = GetCurrentThreadId();
-        AttachThreadInput(here, front, 1);
-        SetForegroundWindow(window);
-        AttachThreadInput(here, front, 0);
     }
 
     /// Takes the repo's file. Fails when a window already holds it.
@@ -237,102 +169,150 @@ mod one_window {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-}
 
-/// Asks WebView2 to give memory back while the window is minimized, and to
-/// take it again when the window returns. Only a change of state reaches
-/// WebView2, so opening the window calls nothing.
-#[cfg(windows)]
-fn release_memory_while_minimized(window: &WebviewWindow) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-    };
-    use windows_core::Interface;
-
-    static MINIMIZED: AtomicBool = AtomicBool::new(false);
-    let minimized = window.is_minimized().unwrap_or(false);
-    if MINIMIZED.swap(minimized, Ordering::Relaxed) == minimized {
-        return;
+    /// The Win32 handle of a window, to record in its repo's file.
+    pub fn handle(window: &gpui_kit::Window) -> Option<isize> {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+            RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+            _ => None,
+        }
     }
-    let level = if minimized {
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-    } else {
-        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-    };
-    let _ = window.with_webview(move |webview| unsafe {
-        let Ok(core) = webview.controller().CoreWebView2() else { return };
-        if let Ok(core) = core.cast::<ICoreWebView2_19>() {
-            let _ = core.SetMemoryUsageTargetLevel(level);
-        }
-    });
 }
 
-/// Turns off the browser's own shortcuts (Ctrl+P prints, Ctrl+F finds in the
-/// page, F5 reloads), which the page uses as VS Code does. Copy, paste and
-/// moving in text stay.
-#[cfg(windows)]
-fn turn_off_browser_shortcuts(window: &WebviewWindow) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
-    use windows_core::Interface;
+/// One window per repo. On macOS the window of a repo listens on a socket
+/// named after the repo. A second start for the same repo reaches it there,
+/// which asks it to come to the front, and ends.
+#[cfg(unix)]
+mod one_window {
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
 
-    let _ = window.with_webview(|webview| unsafe {
-        let Ok(settings) = webview.controller().CoreWebView2().and_then(|core| core.Settings()) else { return };
-        if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
-            let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
+    pub enum Claim {
+        Taken(UnixListener),
+        /// A window already listens on the socket, and was asked to come to the front.
+        Elsewhere,
+        /// The socket could not be made. The window opens without it.
+        Failed,
+    }
+
+    pub fn claim(socket: &Path) -> Claim {
+        if UnixStream::connect(socket).is_ok() {
+            return Claim::Elsewhere;
         }
-    });
+        if let Some(folder) = socket.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        // Left by a window that did not end cleanly.
+        let _ = std::fs::remove_file(socket);
+        match UnixListener::bind(socket) {
+            Ok(listener) => Claim::Taken(listener),
+            Err(error) => {
+                eprintln!("whatadiff: {}: {error}", socket.display());
+                Claim::Failed
+            }
+        }
+    }
+
+    /// Calls `focus` each time another start for the same repo knocks.
+    pub fn listen(listener: UnixListener, cx: &mut gpui_kit::App) {
+        let (knocked, mut knocks) = futures::channel::mpsc::unbounded::<()>();
+        std::thread::spawn(move || {
+            for _ in listener.incoming() {
+                if knocked.unbounded_send(()).is_err() {
+                    return;
+                }
+            }
+        });
+        cx.spawn(async move |cx| {
+            use futures::StreamExt as _;
+            while knocks.next().await.is_some() {
+                let _ = cx.update(|cx| {
+                    cx.activate(true);
+                    for window in cx.windows() {
+                        let _ = window.update(cx, |_, window, _| window.activate_window());
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+}
+
+/// The name of the file that stands for a repo's window.
+fn window_file(target: &Target) -> PathBuf {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    (target.distro.as_deref().unwrap_or_default(), &target.repo).hash(&mut hasher);
+    home().join("windows").join(format!("{:016x}", hasher.finish()))
 }
 
 fn main() {
     let target = target_from_args();
-    let mut claim = None;
     #[cfg(windows)]
-    if let Some(target) = &target {
-        let mut hasher = DefaultHasher::new();
-        (&target.distro, &target.repo).hash(&mut hasher);
-        let file = home().join("windows").join(format!("{:016x}", hasher.finish()));
-        claim = one_window::claim(&file);
-        if claim.is_none() {
-            return one_window::focus_owner(&file);
+    let claim = match &target {
+        Some(target) => {
+            let file = window_file(target);
+            match one_window::claim(&file) {
+                Some(claim) => Some(claim),
+                None => return one_window::focus_owner(&file),
+            }
         }
-    }
+        None => None,
+    };
+    #[cfg(unix)]
+    let claim = match &target {
+        Some(target) => match one_window::claim(&window_file(target).with_extension("sock")) {
+            one_window::Claim::Taken(listener) => Some(listener),
+            one_window::Claim::Elsewhere => return,
+            one_window::Claim::Failed => None,
+        },
+        None => None,
+    };
     let recent = match &target {
         Some(target) => remember(target, read_recent()),
         None => read_recent(),
     };
-    let title = target.as_ref().map(|t| {
-        let name = t.repo.trim_end_matches('/').rsplit('/').next().unwrap_or("/");
-        format!("{name} — whatadiff")
-    });
+    let title = match &target {
+        Some(target) => format!("{} — whatadiff", target.name()),
+        None => "whatadiff".to_owned(),
+    };
 
-    tauri::Builder::default()
-        .manage(Viewer { target, recent, agent: Mutex::new(None), claim })
-        .invoke_handler(tauri::generate_handler![session, connect, send, open_recent, mark])
-        .setup(move |app| {
-            let window = app.get_webview_window("main").expect("the window of tauri.conf.json");
-            if let Some(title) = &title {
-                let _ = window.set_title(title);
-            }
+    gpui_kit::application().with_assets(assets::Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        assets::load_fonts(cx);
+        themes::init(cx);
+        workspace::init(cx);
+        #[cfg(unix)]
+        if let Some(listener) = claim {
+            one_window::listen(listener, cx);
+        }
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
+            window_min_size: Some(size(px(480.), px(320.))),
+            titlebar: Some(TitlebarOptions { title: Some(title.into()), ..Default::default() }),
+            app_id: Some("whatadiff".into()),
+            ..Default::default()
+        };
+        gpui_kit::open_window(options, cx, move |window, cx| {
             #[cfg(windows)]
-            {
-                turn_off_browser_shortcuts(&window);
-                if let (Some(file), Ok(handle)) = (&app.state::<Viewer>().claim, window.hwnd()) {
-                    one_window::record(file, handle.0 as isize);
+            if let Some(file) = claim {
+                if let Some(handle) = one_window::handle(window) {
+                    one_window::record(&file, handle);
                 }
+                // The file stays taken while the window lives, which is until the process ends.
+                std::mem::forget(file);
             }
-            Ok(())
+            cx.new(|cx| workspace::Workspace::new(target, recent, window, cx))
         })
-        .on_window_event(|window, event| {
-            // Windows reports a minimize as a resize.
-            #[cfg(windows)]
-            if matches!(event, WindowEvent::Resized(_)) {
-                if let Some(window) = window.app_handle().get_webview_window(window.label()) {
-                    release_memory_while_minimized(&window);
-                }
+        .detach();
+        // On macOS an app outlives its windows unless it says otherwise.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("tauri run");
+        .detach();
+        cx.activate(true);
+    });
 }

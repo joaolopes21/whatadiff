@@ -30,9 +30,10 @@ build)
   )
   rm -rf target/dist
   mkdir -p target/dist
-  cp "$copy/target/x86_64-pc-windows-gnullvm/release/whatadiff.exe" "$copy/target/x86_64-pc-windows-gnullvm/release/WebView2Loader.dll" "$copy/install.sh" target/dist/
+  cp "$copy/target/x86_64-pc-windows-gnullvm/release/whatadiff-viewer.exe" target/dist/whatadiff.exe
+  cp "$copy/install.sh" target/dist/
   cp "$copy/target/$linux/release/whatadiff" target/dist/whatadiff-linux-x86_64
-  (cd target/dist && sha256sum whatadiff.exe WebView2Loader.dll whatadiff-linux-x86_64 > SHA256SUMS)
+  (cd target/dist && sha256sum whatadiff.exe whatadiff-linux-x86_64 > SHA256SUMS)
   echo "$commit" > target/dist.commit
   echo "Built $version from $commit into target/dist."
   ;;
@@ -44,7 +45,7 @@ publish)
 curl -fsSL https://github.com/joaolopes21/whatadiff/releases/latest/download/install.sh | sh
 ```
 
-Built for Windows on x86-64, with WSL 2.'
+Built for Windows on x86-64, with WSL 2. On macOS, run ./install.sh from a checkout.'
   ;;
 *)
   echo "usage: tools/release.sh build|publish" >&2

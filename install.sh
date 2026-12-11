@@ -1,14 +1,18 @@
 #!/bin/sh
-# Installs whatadiff on this machine:
-#   the Viewer        in %LOCALAPPDATA%\whatadiff on Windows
+# Installs whatadiff on this machine.
+#
+# On Windows, run it inside WSL:
+#   the Viewer        in %LOCALAPPDATA%\whatadiff
 #   the Launcher      as ~/.local/bin/whatadiff in WSL (the same program is the Agent)
-# Run it inside WSL. A window that is open keeps the version it started with
-# until it is closed.
+# On macOS, run it from a checkout of the repo:
+#   the Viewer        as ~/.local/bin/whatadiff-viewer
+#   the Launcher      as ~/.local/bin/whatadiff (the same program is the Agent)
+# A window that is open keeps the version it started with until it is closed.
 #
 # Run from a checkout, as ./install.sh, it builds what is there. build.sh says
 # what that needs.
 #
-# Run from anywhere else, it downloads the latest release and needs only curl:
+# On Windows, run from anywhere else, it downloads the latest release and needs only curl:
 #   curl -fsSL https://github.com/joaolopes21/whatadiff/releases/latest/download/install.sh | sh
 #
 # On a terminal it draws each step live: a spinner, the time taken, what runs
@@ -18,6 +22,8 @@
 set -e
 # tools/release.sh says how to install a release that is not published yet.
 releases="${WHATADIFF_RELEASES:-https://github.com/joaolopes21/whatadiff/releases/latest/download}"
+bin="$HOME/.local/bin"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/whatadiff"
 
 if [ -t 1 ] && [ -t 2 ] && [ "${TERM:-dumb}" != dumb ]; then
   live=yes
@@ -191,7 +197,6 @@ terminal_width() {
 }
 started="$(date +%s)"
 
-command -v wslpath >/dev/null || fail "run this inside WSL. whatadiff shows repos that live in WSL in a window on Windows."
 # Asked before the build or the download, which take a while.
 windows_folder() {
   # cmd.exe reads all of its input. Under curl | sh that is the rest of this
@@ -199,16 +204,12 @@ windows_folder() {
   folder="$(cd /mnt/c && cmd.exe /c "echo %$1%" </dev/null 2>/dev/null | tr -d '\r')"
   [ -n "$folder" ] && wslpath "$folder"
 }
-viewer_dir="$(windows_folder LOCALAPPDATA)/whatadiff" || fail "Windows did not say where %LOCALAPPDATA% is. Check that WSL can run cmd.exe."
 
 download_release() {
   progress=-s
   [ -z "$live" ] || progress=-#
   step "Downloading the Viewer" "whatadiff.exe"
-  # The small file first, so the bar shows the large one.
-  for file in WebView2Loader.dll whatadiff.exe; do
-    curl -fL --show-error "$progress" -o "$download/$file" "$releases/$file"
-  done
+  curl -fL --show-error "$progress" -o "$download/whatadiff.exe" "$releases/whatadiff.exe"
   step "Downloading the Launcher" "whatadiff-linux-x86_64"
   curl -fL --show-error "$progress" -o "$download/whatadiff-linux-x86_64" "$releases/whatadiff-linux-x86_64"
   step "Checking the download" "SHA256SUMS"
@@ -216,49 +217,75 @@ download_release() {
   (cd "$download" && sha256sum -c --quiet SHA256SUMS)
 }
 
-install_files() {
+install_on_windows() {
   step "Installing the Viewer" "$(wslpath -w "$viewer_dir")"
-  mkdir -p "$viewer_dir" "$HOME/.local/bin" "${XDG_CONFIG_HOME:-$HOME/.config}/whatadiff"
-  # A window that is open keeps the Viewer's files in use. Windows lets such a
+  mkdir -p "$viewer_dir" "$bin" "$config"
+  # A window that is open keeps the Viewer's file in use. Windows lets such a
   # file be renamed but not replaced, so the old one is moved aside. It goes away
   # on a later install, once no window uses it.
-  for file in whatadiff.exe WebView2Loader.dll; do
-    rm -f "$viewer_dir/$file".old.* 2>/dev/null || true
-    cmp -s "$viewer_from/$file" "$viewer_dir/$file" && continue
-    cp "$viewer_from/$file" "$viewer_dir/$file" 2>/dev/null || {
-      mv "$viewer_dir/$file" "$viewer_dir/$file.old.$$"
-      cp "$viewer_from/$file" "$viewer_dir/$file"
+  rm -f "$viewer_dir"/*.old.* 2>/dev/null || true
+  if ! cmp -s "$viewer_from" "$viewer_dir/whatadiff.exe"; then
+    cp "$viewer_from" "$viewer_dir/whatadiff.exe" 2>/dev/null || {
+      mv "$viewer_dir/whatadiff.exe" "$viewer_dir/whatadiff.exe.old.$$"
+      cp "$viewer_from" "$viewer_dir/whatadiff.exe"
     }
-  done
+  fi
+  # Left by the versions that drew the window with WebView2. Removed only once
+  # the new Viewer is in place, so a failed install leaves the old one working.
+  rm -f "$viewer_dir/WebView2Loader.dll" 2>/dev/null || true
   step "Installing the Launcher" "~/.local/bin/whatadiff"
-  install -m 755 "$launcher" "$HOME/.local/bin/whatadiff"
+  install -m 755 "$launcher" "$bin/whatadiff"
   # The Launcher reads this to find the Viewer.
-  echo "$viewer_dir/whatadiff.exe" > "${XDG_CONFIG_HOME:-$HOME/.config}/whatadiff/viewer"
+  echo "$viewer_dir/whatadiff.exe" > "$config/viewer"
 }
 
-here="$(dirname "$0")"
-case "$0" in *install.sh) [ -f "$here/build.sh" ] && checkout=yes ;; esac
-if [ -n "$checkout" ]; then
+install_on_macos() {
+  step "Installing the Viewer" "~/.local/bin/whatadiff-viewer"
+  mkdir -p "$bin" "$config"
+  install -m 755 "$built/release/whatadiff-viewer" "$bin/whatadiff-viewer"
+  step "Installing the Launcher" "~/.local/bin/whatadiff"
+  install -m 755 "$built/release/whatadiff" "$bin/whatadiff"
+  # The Launcher reads this to find the Viewer.
+  echo "$bin/whatadiff-viewer" > "$config/viewer"
+}
+
+# Builds this checkout. cargo draws its progress bar into the log, where run reads it.
+build() {
   banner
   printf '%s%sInstalling from this checkout%s\n' "$indent" "$bold" "$reset"
   cd "$here"
-  # cargo draws its progress bar into the log, where run reads it.
   [ -z "$live" ] || export CARGO_TERM_QUIET=false CARGO_TERM_PROGRESS_WHEN=always CARGO_TERM_PROGRESS_WIDTH=200
   run sh build.sh
-  viewer_from=target/x86_64-pc-windows-gnullvm/release
-  launcher=target/release/whatadiff
+}
+
+here="$(dirname "$0")"
+# Where cargo puts what it builds, relative to the checkout.
+built="${CARGO_TARGET_DIR:-target}"
+case "$0" in *install.sh) [ -f "$here/build.sh" ] && checkout=yes ;; esac
+if [ "$(uname -s)" = Darwin ]; then
+  [ -n "$checkout" ] || fail "on macOS, run ./install.sh from a checkout of the repo. Releases are built for Windows only."
+  build
+  run install_on_macos
 else
-  [ "$(uname -m)" = x86_64 ] || fail "the release is built for x86-64. On $(uname -m), build it from a checkout of the repo."
-  banner
-  printf '%s%sInstalling the latest release%s %s%s%s\n' "$indent" "$bold" "$reset" "$dim" "$releases" "$reset"
-  download="$(mktemp -d)"
-  viewer_from="$download"
-  launcher="$download/whatadiff-linux-x86_64"
-  run download_release
+  command -v wslpath >/dev/null || fail "run this inside WSL, or on macOS. whatadiff shows repos that live in WSL in a window on Windows."
+  viewer_dir="$(windows_folder LOCALAPPDATA)/whatadiff" || fail "Windows did not say where %LOCALAPPDATA% is. Check that WSL can run cmd.exe."
+  if [ -n "$checkout" ]; then
+    build
+    viewer_from="$built/x86_64-pc-windows-gnullvm/release/whatadiff-viewer.exe"
+    launcher="$built/release/whatadiff"
+  else
+    [ "$(uname -m)" = x86_64 ] || fail "the release is built for x86-64. On $(uname -m), build it from a checkout of the repo."
+    banner
+    printf '%s%sInstalling the latest release%s %s%s%s\n' "$indent" "$bold" "$reset" "$dim" "$releases" "$reset"
+    download="$(mktemp -d)"
+    viewer_from="$download/whatadiff.exe"
+    launcher="$download/whatadiff-linux-x86_64"
+    run download_release
+  fi
+  run install_on_windows
 fi
-run install_files
 
 echo
-printf '%s%s%s is installed.%s Type %swhatadiff%s inside a git repo. %s%s%s\n' "$indent" "$green$bold" "$("$HOME/.local/bin/whatadiff" --version)" "$reset" "$bold" "$reset" "$dim" "$(since "$started")" "$reset"
-[ -z "$(ls "$viewer_dir"/*.old.* 2>/dev/null)" ] || note "Windows that are open now still run the old version. Close and open them again."
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) note "Add ~/.local/bin to your PATH to use it." ;; esac
+printf '%s%s%s is installed.%s Type %swhatadiff%s inside a git repo. %s%s%s\n' "$indent" "$green$bold" "$("$bin/whatadiff" --version)" "$reset" "$bold" "$reset" "$dim" "$(since "$started")" "$reset"
+[ -z "$viewer_dir" ] || [ -z "$(ls "$viewer_dir"/*.old.* 2>/dev/null)" ] || note "Windows that are open now still run the old version. Close and open them again."
+case ":$PATH:" in *":$bin:"*) ;; *) note "Add ~/.local/bin to your PATH to use it." ;; esac
