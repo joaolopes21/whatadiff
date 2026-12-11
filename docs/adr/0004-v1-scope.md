@@ -56,9 +56,9 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 - The interface copies the user's VS Code (1.150): its layout, its components, its icons and its measurements. ADR 0005 says how.
 - The window keeps the native Windows title bar. A title bar drawn in the macOS style was built and the user rejected it.
 - The interface uses the system font (Segoe UI on Windows), as VS Code, Claude desktop and Codex desktop do. Code uses JetBrains Mono. JetBrains Mono in the whole interface was built and the user rejected it.
-- Fifteen Themes, all dark, picked from a list in the Status bar that previews each one as VS Code's "Select Color Theme" does. The window remembers the choice. "Monokai One Dark Vivid" is the default. It and "Terminal Pro" have their window colors written by hand. The other thirteen are theme files of Shiki's collection, and the window colors a file does not set are worked out of its text and background colors.
+- Fourteen Themes, all dark, picked from a list in the Status bar that previews each one as VS Code's "Select Color Theme" does. The window remembers the choice. "Terminal Pro" is the default, with its window colors written by hand. The other thirteen are theme files of Shiki's collection, and the window colors a file does not set are worked out of its text and background colors.
 - Nothing in the window fades, slides or eases, and the browser's smooth scrolling is off. The user asked for the least delay between a hand and the screen.
-- File icons follow the user's VS Code icon theme, Atom Material Icons.
+- File icons are those of the VS Code icon theme Atom Material Icons (MIT), kept in the repo so that a build needs no VS Code.
 
 **Install**
 - A script builds both binaries and installs them on this machine: the Viewer under `%LOCALAPPDATA%` and the Launcher in `~/.local/bin` in WSL. The Launcher and the Agent are the same Linux binary.

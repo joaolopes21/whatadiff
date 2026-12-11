@@ -110,4 +110,4 @@ A toggle that makes the Viewer open the Change that was modified last, by itself
 _Avoid_: Auto-jump, tail, watch mode
 
 **Theme**:
-One of the color sets of the Viewer, all dark. "Monokai One Dark Vivid", the user's VS Code theme, is the default.
+One of the color sets of the Viewer, all dark. "Terminal Pro" is the default.

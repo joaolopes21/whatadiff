@@ -14,5 +14,5 @@ The user wants the interface to be identical to VS Code. The Viewer uses Monaco,
 ## Consequences
 
 - The Graph, the trees and the tab strip are our code. Their fidelity to VS Code is checked by comparing screenshots with the real app, not assumed.
-- VS Code's styles and Codicons come from the open-source project (MIT and CC-BY-4.0). The theme and the icon theme come from extensions with their own licenses, which matters only if the app is ever published.
+- VS Code's styles and Codicons come from the open-source project (MIT and CC-BY-4.0). The app is published, so everything in it must come with a license to pass it on. The file icons, Atom Material Icons, are MIT and are kept in the repo with their license. The user's own VS Code theme, "Monokai One Dark Vivid", was the first default Theme and was taken out, because its author gave it no license.
 - A new VS Code release can change the look. The Viewer follows the version it was copied from (1.150) until someone copies again.
