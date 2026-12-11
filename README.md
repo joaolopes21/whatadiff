@@ -16,7 +16,11 @@ A diff viewer in the style of VS Code's Source Control tab, only lighter. Writte
 - <kbd>Ctrl</kbd>+<kbd>P</kbd> to open a file, <kbd>Ctrl</kbd>+<kbd>F</kbd> to find, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> to search the repo
 - Read-only: you can't edit, stage or commit anything
 
+Install it inside WSL, then open a repo:
+
 ```bash
-./install.sh            # install
+curl -fsSL https://github.com/joaolopes21/whatadiff/releases/latest/download/install.sh | sh
 cd ~/repos/some-repo && whatadiff
 ```
+
+To build it yourself, clone the repo and run `./install.sh`. That needs Rust and Node.
