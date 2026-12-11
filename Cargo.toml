@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tauri-proto"]
+members = ["viewer"]
 
 # The executable is small glue around WebView2, so it is built for size.
 [profile.release]
