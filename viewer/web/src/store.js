@@ -1,5 +1,7 @@
 // What the page knows and what the user chose, shared by every view.
 
+import { THEMES } from './themes.js';
+
 export const $ = (selector) => document.querySelector(selector);
 export const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
@@ -32,7 +34,8 @@ export const state = {
   expandedCommits: new Set(),
   selected: null,
   open: null,
-  theme: 0,
+  /** The index in THEMES of the Theme in use. The window remembers it by id. */
+  theme: Math.max(0, THEMES.findIndex((theme) => theme.id === localStorage.getItem('theme'))),
   inline: false,
   hiddenLines: false,
   follow: false,
@@ -42,7 +45,7 @@ export const state = {
   recent: [],
 };
 
-export const THEMES = [{ id: 'monokai', label: 'Monokai One Dark Vivid' }, { id: 'terminal-pro', label: 'Terminal Pro' }];
+export { THEMES };
 export const STATUS_CLASS = { M: 'modified', T: 'modified', A: 'added', C: 'added', D: 'deleted', R: 'renamed', U: 'untracked', '!': 'conflicting' };
 
 /** One row of a sidebar tree, with VS Code's measurements. */

@@ -4,7 +4,7 @@ import { openDocument, closeDocument, refreshOpen, initEditor, onEditorClick, ap
 import { explorerView, filesChanged, statusChanged, statusOf, lazyFolder } from './explorer.js';
 import { loadIcons } from './icons.js';
 import { languageOf, LANGUAGE_LABEL } from './languages.js';
-import { quickOpen } from './quickopen.js';
+import { quickOpen, pickTheme } from './quickopen.js';
 import { scmView } from './scm.js';
 import { renderSearch, focusSearch, initSearch } from './search.js';
 import { $, esc, baseName, repo, state, THEMES } from './store.js';
@@ -52,7 +52,7 @@ function renderStatusBar() {
   $('#statusbar').innerHTML = `<div class="items">${link}
       <a class="item"><span class="codicon codicon-git-branch"></span>${esc(repo.branch)}${dirty}</a></div>
     <div class="items">${label ? `<a class="item">${label}</a>` : ''}
-      <a class="item" data-action="theme" title="Switch Theme"><span class="codicon codicon-color-mode"></span>${THEMES[state.theme].label}</a></div>`;
+      <a class="item" data-action="theme" title="Select Color Theme"><span class="codicon codicon-color-mode"></span>${THEMES[state.theme].label}</a></div>`;
 }
 
 function showView(view) {
@@ -281,13 +281,20 @@ function onKeyDown(event) {
 
 // ---- start -----------------------------------------------------------------
 
+function showTheme(index) {
+  // Monaco keeps classes of its own on the body, so only the Theme's is changed.
+  for (const name of [...document.body.classList]) if (name.startsWith('theme-')) document.body.classList.remove(name);
+  document.body.classList.add(`theme-${THEMES[index].id}`);
+  state.theme = index;
+  applyEditorTheme();
+  renderStatusBar();
+}
+
 const STATUS_ACTIONS = {
-  theme: () => {
-    state.theme = (state.theme + 1) % THEMES.length;
-    document.body.className = `theme-${THEMES[state.theme].id}`;
-    applyEditorTheme();
-    renderStatusBar();
-  },
+  theme: () => pickTheme(state.theme, showTheme, (index) => {
+    showTheme(index);
+    localStorage.setItem('theme', THEMES[index].id);
+  }),
   reconnect: () => {
     $('#banner').hidden = true;
     connect(onAgentEvent);
@@ -318,6 +325,7 @@ function showRecent(recent) {
 }
 
 async function main() {
+  document.body.classList.replace('theme-monokai', `theme-${THEMES[state.theme].id}`);
   session = await invoke('session');
   if (!session.repo) return showRecent(session.recent);
   repo.name = baseName(session.repo);

@@ -1,6 +1,13 @@
 // Monaco, the editor inside VS Code, with only the features a read-only
 // viewer needs, colored by TextMate grammars through Shiki so the tokens match
 // what VS Code shows for the same theme file.
+//
+// Shiki works out the color and the style of every token. Monaco wants a scope
+// name for each token and looks its color up in the theme, so the name given
+// here is just that color and style, and the theme has one rule for each.
+// Shiki's own package for Monaco looks for a theme rule with the same color
+// and style instead. A token that takes its color from one rule and its italic
+// from another has no such rule, and was drawn black.
 
 import * as monaco from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget.js';
@@ -14,8 +21,7 @@ import 'monaco-editor/features/find/register.js';
 import { createHighlighterCore } from 'shiki/core';
 import { createOnigurumaEngine } from 'shiki/engine/oniguruma';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import { shikiToMonaco } from '@shikijs/monaco';
-import terminalPro from './terminal-pro.json';
+import { EncodedTokenMetadata, INITIAL } from '@shikijs/vscode-textmate';
 
 // The worker computes the diff. Its file sits beside index.html, not beside
 // this module, which the bundler places in assets/.
@@ -73,47 +79,129 @@ const GRAMMARS = {
 // shellscript were checked and differ. The rest were not checked yet.
 const SAME_ON_BROWSER_ENGINE = new Set(['rust', 'toml', 'json', 'javascript', 'typescript', 'tsx', 'jsx', 'css', 'html', 'yaml', 'python']);
 
-let themes;
+/** The id of the Theme in use. */
 let theme;
+const themeFiles = {};
+/** One highlighter per regex engine, each with the colors of the Theme in use. */
 const highlighters = {};
 
-function highlighterFor(id) {
-  const engine = SAME_ON_BROWSER_ENGINE.has(id) || id === 'plaintext' ? 'javascript' : 'oniguruma';
-  highlighters[engine] ??= createHighlighterCore({
-    themes,
-    langs: [],
-    engine: engine === 'oniguruma' ? createOnigurumaEngine(import('shiki/wasm')) : createJavaScriptRegexEngine(),
+/** A Theme as VS Code stores it. themes.mjs and collect.mjs write these files. */
+function themeFile(id) {
+  themeFiles[id] ??= fetch(`themes/${id}.json`).then((response) => response.json());
+  return themeFiles[id];
+}
+
+/** `#abc`, `#AABBCC` and `#aabbccdd` as Monaco's rules take them. Nothing for any other way to write a color. */
+function hex(color) {
+  let digits = String(color ?? '').replace(/^#/, '').toLowerCase();
+  if (digits.length === 3 || digits.length === 4) digits = digits.replace(/./g, '$&$&');
+  return /^([0-9a-f]{6}|[0-9a-f]{8})$/.test(digits) ? digits : undefined;
+}
+
+/** Points a highlighter at the Theme in use. */
+async function tune(entry) {
+  const id = theme;
+  if (!entry.shiki.getLoadedThemes().includes(id)) await entry.shiki.loadTheme(await themeFile(id));
+  entry.colors = entry.shiki.setTheme(id).colorMap.map(hex);
+}
+
+function engineOf(language) {
+  return SAME_ON_BROWSER_ENGINE.has(language) || language === 'plaintext' ? 'javascript' : 'oniguruma';
+}
+
+function highlighterFor(language) {
+  const engine = engineOf(language);
+  highlighters[engine] ??= themeFile(theme).then(async (file) => {
+    const shiki = await createHighlighterCore({
+      themes: [file],
+      langs: [],
+      engine: engine === 'oniguruma' ? createOnigurumaEngine(import('shiki/wasm')) : createJavaScriptRegexEngine(),
+    });
+    const entry = { shiki, colors: [], provided: new Set() };
+    await tune(entry);
+    return entry;
   });
   return highlighters[engine];
 }
 
-/** Hands the highlighter's themes and loaded grammars to Monaco. */
-function connect(highlighter) {
-  shikiToMonaco(highlighter, monaco);
-  // shikiToMonaco selects the first theme every time it runs.
-  monaco.editor.setTheme(theme);
+// The styles of a token are four bits. This is each combination as Monaco names it.
+const STYLES = Array.from({ length: 16 }, (_, bits) => ['italic', 'bold', 'underline', 'strikethrough'].filter((_style, bit) => bits & (1 << bit)).join(' '));
+
+/** Gives Monaco the Theme in use: its editor colors, and one rule for each color and style a token can have. */
+async function applyTheme() {
+  const id = theme;
+  const file = await themeFile(id);
+  const entries = await Promise.all(Object.values(highlighters));
+  await Promise.all(entries.map(tune));
+  if (theme !== id) return;
+  const colors = {};
+  for (const [name, value] of Object.entries(file.colors ?? {})) if (hex(value)) colors[name] = `#${hex(value)}`;
+  const rules = [{ token: '', foreground: hex(file.colors?.['editor.foreground']) ?? 'cccccc' }];
+  for (const color of new Set(entries.flatMap((entry) => entry.colors))) {
+    if (color) STYLES.forEach((fontStyle, bits) => rules.push({ token: `${color}.${bits}`, foreground: color, fontStyle }));
+  }
+  monaco.editor.defineTheme(id, { base: file.type === 'light' ? 'vs' : 'vs-dark', inherit: false, colors, rules });
+  monaco.editor.setTheme(id);
+}
+
+/** Where a line's tokenization stopped, as Monaco keeps it between lines. */
+class LineState {
+  constructor(stack) {
+    this.stack = stack;
+  }
+
+  clone() {
+    return new LineState(this.stack);
+  }
+
+  equals(other) {
+    return other instanceof LineState && this.stack.equals(other.stack);
+  }
+}
+
+const LONGEST_LINE = 20000;
+const LINE_TIME_LIMIT_MS = 500;
+
+/** Colors a language's lines with the grammar its highlighter holds. */
+function provideTokens(entry, language) {
+  monaco.languages.setTokensProvider(language, {
+    getInitialState: () => new LineState(INITIAL),
+    tokenize(line, state) {
+      if (line.length >= LONGEST_LINE) return { endState: state, tokens: [{ startIndex: 0, scopes: '' }] };
+      const result = entry.shiki.getLanguage(language).tokenizeLine2(line, state.stack, LINE_TIME_LIMIT_MS);
+      const tokens = [];
+      for (let i = 0; i < result.tokens.length; i += 2) {
+        const metadata = result.tokens[i + 1];
+        const color = entry.colors[EncodedTokenMetadata.getForeground(metadata)] ?? '';
+        tokens.push({ startIndex: result.tokens[i], scopes: `${color}.${Math.max(0, EncodedTokenMetadata.getFontStyle(metadata))}` });
+      }
+      return { endState: new LineState(result.ruleStack), tokens };
+    },
+  });
 }
 
 export async function startMonaco(themeId) {
-  themes = [await (await fetch('themes/monokai.json')).json(), terminalPro];
   theme = themeId;
   for (const id of Object.keys(GRAMMARS)) monaco.languages.register({ id });
-  connect(await highlighterFor('plaintext'));
+  await highlighterFor('plaintext');
+  await applyTheme();
   return monaco;
 }
 
 export function setTheme(themeId) {
   theme = themeId;
-  monaco.editor.setTheme(theme);
+  return applyTheme();
 }
 
 /** Loads the grammar of a language the first time a file needs it. */
 export async function useLanguage(id) {
   if (!GRAMMARS[id]) return;
-  const highlighter = await highlighterFor(id);
-  if (highlighter.getLoadedLanguages().includes(id)) return;
-  await highlighter.loadLanguage(GRAMMARS[id]());
-  connect(highlighter);
+  const entry = await highlighterFor(id);
+  if (entry.provided.has(id)) return;
+  entry.provided.add(id);
+  // A grammar that another one embeds, as HTML embeds CSS, is already loaded.
+  if (!entry.shiki.getLoadedLanguages().includes(id)) await entry.shiki.loadLanguage(GRAMMARS[id]());
+  provideTokens(entry, id);
 }
 
 const TOKENIZATION_COMPLETE = 2;
