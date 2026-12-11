@@ -28,14 +28,15 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 **Source Control view**
 - Staged Changes and the Changes group, each with a counter. A file with staged and unstaged edits appears in both. Untracked files are in the Changes group with the letter U.
 - Each group sits on a light wash of its own color, green for Staged Changes and amber for the Changes group, with an icon beside its title and the counter as a plain white number. VS Code draws both groups alike. The user asked for a stronger separation and picked this from four prototypes.
-- List view by default, with a toggle to Tree view.
-- The Graph below them: the commits of the current branch with subject, author, relative date, and branch and tag labels, drawn with branch lines. It loads 200 commits at a time as the user scrolls. Selecting a commit lists its Changes under it. A merge commit is compared with its first parent.
+- List view by default, with a toggle to Tree view at the right of the Changes header. In Tree view the folders start open, and a folder whose only child is a folder shares its row, as in VS Code. The window remembers the choice.
+- The Graph below them: the commits of the current branch with subject, author, how long ago it was made (in VS Code's short words, "2 days", at the right end of the row), and branch and tag labels, drawn with branch lines. It loads 200 commits at a time as the user scrolls. Selecting a commit lists its Changes under it. A merge commit is compared with its first parent.
 - The view has no commit message box, no Commit button and no stage, unstage or discard buttons, because the Viewer never writes to the repo. This is the one visible difference from VS Code.
 
 **Diff**
 - Side-by-side by default, a toggle to Inline, and an automatic switch to Inline when the editor area is too narrow for two columns.
 - The whole file is shown. Hidden lines is a toggle, off by default.
 - Syntax colors by language and Word highlight.
+- A document is drawn with its colors already on. Monaco alone draws the text plain and colors it some frames later, so the lines that fit the window are colored before the first draw. A grammar is slow the first time it meets a construct, so while the page is idle it is run over a few files of the languages of the Changes and of the three most common languages of the repo.
 - Select and copy text from the Diff.
 - Image preview for PNG, JPG, GIF, WebP, AVIF, BMP, ICO and SVG, in a Diff and for a file opened from the Explorer. Under each picture are its version, its dimensions and its size. A version that does not exist shows as a striped area. An SVG can switch to its source, which is then a text Diff. VS Code opens an SVG as text, and the user asked for the picture. Any other binary shows "binary file" and the two sizes.
 - An untracked file shows as fully added. A rename shows as one Change, "old → new".
@@ -76,11 +77,6 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 - Opening the file in an editor.
 - Tabs for several repos in one window.
 - Installer, code signing, CI, public release. The git repo stays local until the user asks to publish.
-
-## In v1 and not built yet
-
-- The toggle to Tree view in the Source Control view.
-- The relative date on each commit of the Graph.
 
 ## Edge cases
 
