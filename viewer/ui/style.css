@@ -25,6 +25,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 .codicon[class*="codicon-"] { font-size: 16px; }
 .icon { width: 16px; height: 16px; flex: none; margin-right: 6px; }
 
+/* Nothing in the window fades, slides or eases, Monaco's own parts included.
+   What the user does shows at once. The user asked for this. */
+*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
 ::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
@@ -64,7 +68,7 @@ main { flex: 1; min-height: 0; display: flex; padding: 4px 4px 4px; }
 .row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); outline: 1px solid var(--vscode-list-focusOutline); outline-offset: -1px; }
 .twistie { flex: none; height: 22px; box-sizing: content-box; }
 .twistie.codicon { width: 16px; padding-right: 6px; display: flex; align-items: center; transform: translateX(3px); color: var(--vscode-icon-foreground); }
-.guide { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--vscode-tree-inactiveIndentGuidesStroke); opacity: 0; transition: opacity 0.1s; }
+.guide { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--vscode-tree-inactiveIndentGuidesStroke); opacity: 0; }
 .pane-body:hover .guide { opacity: 1; }
 .label { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
 .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
