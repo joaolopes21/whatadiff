@@ -5,7 +5,7 @@ import { explorerView, filesChanged, statusChanged, statusOf, lazyFolder } from 
 import { loadIcons } from './icons.js';
 import { languageOf, LANGUAGE_LABEL } from './languages.js';
 import { quickOpen, pickTheme } from './quickopen.js';
-import { scmView } from './scm.js';
+import { scmView, timeSince } from './scm.js';
 import { renderSearch, focusSearch, initSearch } from './search.js';
 import { $, esc, baseName, repo, state, THEMES } from './store.js';
 
@@ -102,6 +102,7 @@ const ROW_CLICK = {
   changes: (path) => { openChange('changes', repo.changes.find((c) => c.path === path)); },
   // A file in conflict is shown as it is in the working tree, with its markers.
   merge: (path) => { openDocument({ kind: 'file', path, status: '!' }); },
+  changedir: (value) => { state.closedChangeDirs.delete(value) || state.closedChangeDirs.add(value); },
   commit: toggleCommit,
   commitfile: (value) => {
     const id = value.slice(0, value.indexOf(':'));
@@ -113,6 +114,11 @@ const ROW_CLICK = {
 
 async function onSidebarClick(event) {
   if (state.view === 'search') return;
+  if (event.target.closest('[data-sidebar-action="changes-view"]')) {
+    state.changesTree = !state.changesTree;
+    localStorage.setItem('changes', state.changesTree ? 'tree' : 'list');
+    return renderSidebar();
+  }
   const toggled = event.target.closest('[data-pane]')?.dataset.pane ?? event.target.closest('[data-group]')?.dataset.group;
   if (toggled) {
     state.collapsed.has(toggled) ? state.collapsed.delete(toggled) : state.collapsed.add(toggled);
@@ -348,6 +354,10 @@ async function main() {
 
   await Promise.all([loadIcons(), mark('first_frame')]);
   connect(onAgentEvent);
+  // The age of each commit in the Graph grows while the window stays open.
+  setInterval(() => {
+    for (const when of document.querySelectorAll('.when')) when.textContent = timeSince(Number(when.dataset.time));
+  }, 60_000);
 }
 
 main();

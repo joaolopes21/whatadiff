@@ -1,12 +1,10 @@
 // The Explorer: the repo's files as a tree.
 
 import { fileIcon, folderIcon } from './icons.js';
-import { repo, state, row, pane, esc } from './store.js';
+import { repo, state, row, pane, esc, collator } from './store.js';
 
 // Which status a folder shows when its files have different ones. Same order as VS Code's git extension.
 const STATUS_WEIGHT = { '!': 9, U: 7, A: 5, R: 5, C: 5, D: 4, M: 2, T: 2 };
-// VS Code sorts names without regard to case and reads digits as numbers.
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const folder = (flag) => ({ dirs: new Map(), files: [], flag });
 

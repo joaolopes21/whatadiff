@@ -5,6 +5,8 @@ import { THEMES } from './themes.js';
 export const $ = (selector) => document.querySelector(selector);
 export const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
+// VS Code sorts names without regard to case and reads digits as numbers.
+export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 export const dirName = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 
 /** The repo as the Agent last reported it. */
@@ -32,6 +34,10 @@ export const state = {
   collapsed: new Set(),
   expandedDirs: new Set(),
   expandedCommits: new Set(),
+  /** The groups list their Changes as a Tree view, not a List view. The window remembers it. */
+  changesTree: localStorage.getItem('changes') === 'tree',
+  /** The folders closed in the Tree view, as `group:path`. They start open, as in VS Code. */
+  closedChangeDirs: new Set(),
   selected: null,
   open: null,
   /** The index in THEMES of the Theme in use. The window remembers it by id. */
@@ -62,12 +68,13 @@ export function row({ key, depth, twistie, icon, name, description, status, dot,
     ${badge}${letter && dot ? '<span class="badge-dot codicon codicon-circle-filled"></span>' : ''}${letter && !dot ? `<span class="badge-letter">${status}</span>` : ''}</div>`;
 }
 
-export function paneHeader(id, title) {
+/** `actions` is the HTML of the buttons at the right end of the header. */
+export function paneHeader(id, title, actions = '') {
   const open = !state.collapsed.has(id);
-  return `<div class="pane-header" data-pane="${id}"><div class="codicon codicon-chevron-${open ? 'down' : 'right'}"></div><h3>${esc(title)}</h3></div>`;
+  return `<div class="pane-header" data-pane="${id}"><div class="codicon codicon-chevron-${open ? 'down' : 'right'}"></div><h3>${esc(title)}</h3>${actions}</div>`;
 }
 
-export function pane(id, title, body) {
+export function pane(id, title, body, actions) {
   const open = !state.collapsed.has(id);
-  return `<div class="pane${open ? ' open' : ''}">${paneHeader(id, title)}${open ? `<div class="pane-body" data-scroll="${id}">${body()}</div>` : ''}</div>`;
+  return `<div class="pane${open ? ' open' : ''}">${paneHeader(id, title, open ? actions : '')}${open ? `<div class="pane-body" data-scroll="${id}">${body()}</div>` : ''}</div>`;
 }
