@@ -1,8 +1,11 @@
 # Launches each variant in turn, several times, and prints what it costs.
-#   -Variants "name=file.exe|extra WebView2 arguments;other=file.exe|"
-# The extra arguments reach WebView2 through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
-# so browser flags can be compared without a rebuild.
-param([string]$Variants, [int]$Runs = 5, [int]$Settle = 5000, [switch]$Detail)
+#   -Variants  "name=file.exe|extra WebView2 arguments;other=file.exe|"
+#   -Arguments what every variant is started with, as the Launcher would:
+#              "--distro Ubuntu --repo /home/me/repo --agent /home/me/.local/bin/whatadiff"
+# The exe files are looked for beside this script. The extra arguments reach
+# WebView2 through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so browser flags can
+# be compared without a rebuild.
+param([string]$Variants, [string]$Arguments = "", [int]$Runs = 5, [int]$Settle = 5000, [switch]$Detail)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $list = $Variants -split ";" | Where-Object { $_ } | ForEach-Object {
   $name, $rest = $_ -split "=", 2
@@ -17,7 +20,9 @@ for ($i = 1; $i -le $Runs; $i++) {
     $env:WAD_OUT = $out
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $v.Extra
     $env:WAD_T0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $p = Start-Process -FilePath (Join-Path $here $v.Exe) -PassThru
+    $start = @{ FilePath = (Join-Path $here $v.Exe); PassThru = $true }
+    if ($Arguments) { $start.ArgumentList = $Arguments }
+    $p = Start-Process @start
     Start-Sleep -Milliseconds $Settle
     $all = Get-CimInstance Win32_Process
     function Kids($id) { $all | Where-Object { $_.ParentProcessId -eq $id } | ForEach-Object { $_; Kids $_.ProcessId } }
