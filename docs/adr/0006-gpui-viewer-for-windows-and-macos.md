@@ -46,7 +46,7 @@ Checked on 2026-12-11 with a window of `gpui-kit` 0.13.0 holding a label and a b
 
 ## Measured
 
-On 2026-12-11, the Tauri build of commit 3acddbe against this Viewer, five alternating runs each on this repo with 2,220 Changes and a Diff open, read 5 seconds after launch. Memory is the private working set of the Viewer's Windows processes. The Agent runs inside WSL for both, so it is not in the number.
+On 2026-12-11, the Tauri build of commit 3acddbe against this Viewer, five alternating runs each on this repo with 2,220 Changes and a Diff open, read 5 seconds after launch. Memory is the private working set of the Viewer's Windows processes. The Agent runs inside WSL for both, so it is not in the number. The GPUI build measured is the one before the review fixes of v0.2.0. Of those, only the Diff changed in a way that touches these numbers: it is now computed once instead of twice.
 
 | | Tauri | GPUI |
 |---|---|---|
