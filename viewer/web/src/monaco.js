@@ -85,7 +85,7 @@ const themeFiles = {};
 /** One highlighter per regex engine, each with the colors of the Theme in use. */
 const highlighters = {};
 
-/** A Theme as VS Code stores it. themes.mjs and collect.mjs write these files. */
+/** A Theme as VS Code stores it. themes.mjs writes these files. */
 function themeFile(id) {
   themeFiles[id] ??= fetch(`themes/${id}.json`).then((response) => response.json());
   return themeFiles[id];

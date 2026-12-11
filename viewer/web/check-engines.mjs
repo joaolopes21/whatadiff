@@ -9,7 +9,7 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 
 const [lang, ...files] = process.argv.slice(2);
 const ui = new URL('../ui/', import.meta.url);
-const themes = [JSON.parse(fs.readFileSync(new URL('themes/monokai.json', ui), 'utf8')), JSON.parse(fs.readFileSync(new URL('./src/terminal-pro.json', import.meta.url), 'utf8'))];
+const themes = ['terminal-pro', 'dark-plus'].map((id) => JSON.parse(fs.readFileSync(new URL(`themes/${id}.json`, ui), 'utf8')));
 const langs = [(await import(`@shikijs/langs/${lang}`)).default];
 const [oniguruma, javascript] = await Promise.all([createOnigurumaEngine(import('shiki/wasm')), createJavaScriptRegexEngine()]
   .map((engine) => createHighlighterCore({ themes, langs, engine })));

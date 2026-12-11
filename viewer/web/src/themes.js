@@ -1,11 +1,10 @@
 // The Themes, in the order the picker lists them.
 //
-// The first two have their window colors written by hand in ui/themes.css.
-// The others are files of Shiki's collection, named by `shiki`, and
+// The first has its window colors written by hand in ui/themes.css. The
+// others are files of Shiki's collection, named by `shiki`, and
 // themes.mjs works their window colors out of each file.
 
 export const THEMES = [
-  { id: 'monokai', label: 'Monokai One Dark Vivid' },
   { id: 'terminal-pro', label: 'Terminal Pro' },
   { id: 'dark-plus', label: 'Dark+', shiki: true },
   { id: 'github-dark', label: 'GitHub Dark', shiki: true },

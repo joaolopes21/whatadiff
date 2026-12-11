@@ -1,7 +1,6 @@
 // Writes into ../ui/themes what the page needs of each Theme:
 //   <id>.json   the Theme as VS Code stores it, for the editor's colors
 //   more.css    the window's colors of the Themes that come from Shiki
-// monokai.json is not written here. collect.mjs copies it from the user's VS Code.
 // usage: node themes.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -103,7 +102,7 @@ function windowColors(colors) {
   };
 }
 
-// Every color the hand-written Themes set must be set for the others too.
+// Every color the hand-written Theme sets must be set for the others too.
 const byHand = fs.readFileSync(path.join(here, '../ui/themes.css'), 'utf8');
 const needed = new Set(byHand.slice(0, byHand.indexOf('}')).match(/--[\w-]+(?=:)/g));
 

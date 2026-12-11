@@ -6,7 +6,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "label": "main", "title": "whatadiff", "width": 1440, "height": 900, "minWidth": 720, "minHeight": 420, "theme": "Dark", "backgroundColor": "#131c28",
+      { "label": "main", "title": "whatadiff", "width": 1440, "height": 900, "minWidth": 720, "minHeight": 420, "theme": "Dark", "backgroundColor": "#000000",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-features=NetworkServiceInProcess2 --enable-low-end-device-mode --disable-smooth-scrolling" }
     ],
     "security": {

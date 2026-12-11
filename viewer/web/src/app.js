@@ -366,7 +366,7 @@ function showRecent(recent) {
 }
 
 async function main() {
-  document.body.classList.replace('theme-monokai', `theme-${THEMES[state.theme].id}`);
+  document.body.classList.replace('theme-terminal-pro', `theme-${THEMES[state.theme].id}`);
   session = await invoke('session');
   if (!session.repo) return showRecent(session.recent);
   repo.name = baseName(session.repo);
