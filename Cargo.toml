@@ -1,8 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["viewer"]
+members = ["agent", "viewer"]
 
-# The executable is small glue around WebView2, so it is built for size.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+# Both programs are small glue around other programs, so they are built for size.
 [profile.release]
 opt-level = "s"
 lto = true
