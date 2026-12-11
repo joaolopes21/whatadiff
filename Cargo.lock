@@ -7484,7 +7484,7 @@ dependencies = [
 
 [[package]]
 name = "whatadiff-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "inotify",
  "notify 8.2.2",
@@ -7495,7 +7495,7 @@ dependencies = [
 
 [[package]]
 name = "whatadiff-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7503,7 +7503,7 @@ dependencies = [
 
 [[package]]
 name = "whatadiff-viewer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "futures",
