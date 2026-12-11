@@ -1,5 +1,5 @@
 //! The icon of a file or folder name, from the icon theme Atom Material Icons.
-//! `tools/collect-icons.mjs` wrote the theme's mapping as text: a line with the
+//! `assets/icons/map.txt` holds the theme's mapping as text: a line with the
 //! default file, folder and open folder images, then four sections split by
 //! form feeds (file names, extensions, folder names, language ids), each a
 //! line per key with the key, a tab and the image.
