@@ -16,7 +16,7 @@ The user wants a lighter app with no web stack, and wants it on macOS as well as
 
 **Themes.** The themes that `gpui-component` ships, light and dark, plus "Terminal Pro", recreated by hand in its format and kept as the default. The picker in the Status bar with its live preview stays. The thirteen Shiki themes go away. Light themes, out of v1 in ADR 0004, are now in.
 
-**Icons and fonts.** Interface icons are Lucide, which comes with `gpui-component`, in place of Codicons. File icons stay Atom Material Icons. The interface uses the system font (Segoe UI on Windows, San Francisco on macOS) and code uses JetBrains Mono.
+**Icons and fonts.** Interface icons are Lucide, which comes with `gpui-component`, in place of Codicons. File icons stay Atom Material Icons. They are kept in the repo, in `viewer/assets/icons`, with `map.txt`, which says which image each name gets. The Node script that copied them from the VS Code extension was removed in commit 55df155; to take newer icons, run it from the commit before. The interface uses the system font (Segoe UI on Windows, San Francisco on macOS) and code uses JetBrains Mono.
 
 **Image preview.** AVIF is dropped, because GPUI does not decode it. An AVIF file shows as "binary file" with the two sizes. PNG, JPG, GIF, WebP, BMP, ICO and SVG stay.
 
