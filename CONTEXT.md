@@ -1,21 +1,21 @@
 # whatadiff
 
-A read-only viewer that shows the files, the live git state and the history of a repository. It exists to watch a repo change without opening an editor. Its interface copies VS Code, and the labels below are the ones VS Code shows.
+A read-only viewer that shows the files, the live git state and the history of a repository. It exists to watch a repo change without opening an editor. Its layout and labels come from VS Code, and its look from Zed.
 
 ## Language
 
 ### Parts of the app
 
 **Viewer**:
-The Windows window the user looks at. It only displays; it never changes a repo.
+The window the user looks at, on Windows or macOS. It only displays; it never changes a repo.
 _Avoid_: Client, GUI, frontend
 
 **Agent**:
-The Linux process that runs inside WSL next to a repo and reports its state to the Viewer. It is a plain program, with no AI in it.
+The process that runs next to a repo and reports its state to the Viewer: inside WSL when the Viewer is on Windows, on the same Mac when it is on macOS. It is a plain program, with no AI in it.
 _Avoid_: Server, daemon, backend, helper
 
 **Launcher**:
-The `whatadiff` command typed in a WSL terminal that opens a Viewer on the repo of the current folder, or focuses the Viewer that repo already has.
+The `whatadiff` command typed in a terminal (a WSL one on Windows) that opens a Viewer on the repo of the current folder, or focuses the Viewer that repo already has.
 _Avoid_: CLI, wrapper
 
 **Recent repos**:
@@ -110,4 +110,4 @@ A toggle that makes the Viewer open the Change that was modified last, by itself
 _Avoid_: Auto-jump, tail, watch mode
 
 **Theme**:
-One of the color sets of the Viewer, all dark. "Terminal Pro" is the default.
+One of the color sets of the Viewer, light or dark. "Terminal Pro" is the default.

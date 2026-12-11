@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR 0006
 ---
 
 # The Viewer copies VS Code with Monaco and its own chrome, not by embedding the VS Code workbench
