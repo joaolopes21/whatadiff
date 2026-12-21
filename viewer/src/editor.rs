@@ -194,6 +194,8 @@ pub struct Editor {
     pub open: Option<Document>,
     pub inline: bool,
     pub hidden_lines: bool,
+    /// Follow mode: the Change modified last opens by itself, scrolled to the edit.
+    pub follow: bool,
     /// An SVG shows as text instead of as a picture.
     pub svg_source: bool,
     diff: Entity<DiffState>,
@@ -221,6 +223,7 @@ impl Editor {
             open: None,
             inline: false,
             hidden_lines: false,
+            follow: false,
             svg_source: false,
             diff,
             held: Vec::new(),
@@ -354,8 +357,8 @@ impl Editor {
                     cx.notify();
                     return;
                 }
-                editor.held = held;
-                editor.display(&document, again, cx);
+                let before = std::mem::replace(&mut editor.held, held);
+                editor.display(&document, again, before.last().cloned().flatten(), cx);
                 cx.notify();
             });
         });
@@ -365,7 +368,8 @@ impl Editor {
         self.held.iter().map(|held| held.as_ref().map(|held| &*held.value)).collect()
     }
 
-    fn display(&mut self, document: &Document, again: bool, cx: &mut Context<Workspace>) {
+    /// Shows what was read. `before` is the modified side as it was shown, when it is read again.
+    fn display(&mut self, document: &Document, again: bool, before: Option<Rc<Held<Content>>>, cx: &mut Context<Workspace>) {
         let contents = self.contents();
         if document.submodule {
             self.shown = Shown::Notice { text: "This Change is a submodule. Its content is not shown.".into(), load_anyway: false };
@@ -442,6 +446,14 @@ impl Editor {
             Source::File(place) => place.clone(),
             _ => None,
         };
+        // Follow mode shows the edit: the first line that differs from the version shown before or, on opening, from the old side.
+        let edit = (self.follow && document.is_diff())
+            .then(|| match (again, before.as_deref().map(|held| &*held.value)) {
+                (false, _) => first_difference(texts[0], texts[1]),
+                (true, Some(Content::Text(before))) => first_difference(before, texts[1]),
+                (true, _) => None,
+            })
+            .flatten();
         self.mark = place.as_ref().and_then(|place| {
             let line = texts[0].lines().nth(place.line.checked_sub(1)? as usize)?;
             let start = byte_at(line, place.column.saturating_sub(1));
@@ -451,7 +463,12 @@ impl Editor {
         self.diff.update(cx, |state, cx| {
             let top = again.then(|| state.top_visible_line(DiffSide::Modified).or_else(|| state.top_visible_line(DiffSide::Original))).flatten();
             state.set_files([file], cx);
-            if let Some(top) = top {
+            let edit = edit
+                .map(|line| DiffLinePosition::new(path.clone(), DiffSide::Modified, line.saturating_sub(CONTEXT).max(1)))
+                .filter(|position| state.has_line(position));
+            if let Some(edit) = edit {
+                state.scroll_to_line(edit, cx);
+            } else if let Some(top) = top {
                 state.scroll_to_line(top, cx);
             } else if let Some(place) = &place {
                 state.scroll_to_line(DiffLinePosition::new(path, DiffSide::Modified, place.line as usize), cx);
@@ -582,15 +599,21 @@ impl Editor {
     }
 
     /// The tab, its breadcrumbs and the actions at its right.
-    pub fn render_chrome(&self, follow: bool, window: &Window, cx: &mut Context<Workspace>) -> AnyElement {
+    pub fn render_chrome(&self, window: &Window, cx: &mut Context<Workspace>) -> AnyElement {
         let theme = cx.theme();
-        let Some(document) = &self.open else { return div().into_any_element() };
-        let name = document.path.rsplit('/').next().unwrap_or(&document.path).to_owned();
-        let is_text_diff = document.is_diff() && !self.as_image(document);
-        let is_svg = image_format(&document.path) == Some(ImageFormat::Svg);
         let action = |id: &'static str, icon: IconName, tip: &'static str, on: bool| {
             Button::new(id).ghost().xsmall().icon(Icon::new(icon)).tooltip(tip).selected(on)
         };
+        let follow = action("follow", IconName::Eye, "Follow Mode", self.follow).on_click(cx.listener(|workspace, _, _, cx| {
+            workspace.toggle_follow(cx);
+        }));
+        // With no tab open, the bar still holds the Follow mode toggle in its corner.
+        let Some(document) = &self.open else {
+            return div().flex().flex_none().items_center().justify_end().h(px(35.)).pr(px(8.)).bg(theme.tab_bar).child(follow).into_any_element();
+        };
+        let name = document.path.rsplit('/').next().unwrap_or(&document.path).to_owned();
+        let is_text_diff = document.is_diff() && !self.as_image(document);
+        let is_svg = image_format(&document.path) == Some(ImageFormat::Svg);
         let narrow = self.is_narrow(window);
         let tab = div()
             .flex()
@@ -652,10 +675,7 @@ impl Editor {
                     })),
                 )
             })
-            .child(action("follow", IconName::Eye, "Follow Mode", follow).on_click(cx.listener(|workspace, _, _, cx| {
-                workspace.follow = !workspace.follow;
-                cx.notify();
-            })));
+            .child(follow);
         let parts: Vec<&str> = document.path.split('/').collect();
         let crumbs = div()
             .flex()
@@ -868,6 +888,16 @@ const DIFF_TIME: Duration = Duration::from_millis(300);
 
 /// The whole of both versions as one patch, so the Diff can show every line, and
 /// the lines added on the new side, from one, as start and end.
+/// The first line of `new`, from one, that is not as it was in `old`. None when they are the same.
+fn first_difference(old: &str, new: &str) -> Option<usize> {
+    if old == new {
+        return None;
+    }
+    let same = new.split_inclusive('\n').zip(old.split_inclusive('\n')).take_while(|(new, old)| new == old).count();
+    // A cut at the end leaves no line after it, so the last line shows it.
+    Some((same + 1).min(new.split_inclusive('\n').count().max(1)))
+}
+
 fn patch_file(document: &Document, old: &str, new: &str, old_exists: bool, new_exists: bool) -> (DiffFile, Vec<(usize, usize)>) {
     let new_path = document.path.as_str();
     let old_path = document.from.as_deref().unwrap_or(new_path);
@@ -918,6 +948,17 @@ mod tests {
 
     fn changes(path: &str) -> Document {
         Document { path: path.into(), from: None, status: Some('M'), submodule: false, source: Source::Changes, force: false }
+    }
+
+    #[test]
+    fn follow_mode_finds_the_first_edited_line() {
+        assert_eq!(first_difference("a\nb\nc\n", "a\nb\nc\n"), None);
+        assert_eq!(first_difference("a\nb\nc\n", "a\nB\nc\n"), Some(2));
+        assert_eq!(first_difference("a\nb\n", "a\nb\nc\n"), Some(3));
+        // Lines cut from the end: the last line left is the place.
+        assert_eq!(first_difference("a\nb\nc\n", "a\n"), Some(1));
+        assert_eq!(first_difference("", "a\n"), Some(1));
+        assert_eq!(first_difference("a\n", ""), Some(1));
     }
 
     #[test]

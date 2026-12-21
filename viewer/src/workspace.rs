@@ -30,6 +30,8 @@ use crate::search::{Search, Toggle};
 use crate::themes;
 
 const LOG_PAGE: usize = 200;
+/// How many of the paths the Agent reported last are kept for Follow mode.
+const EDITED_KEPT: usize = 64;
 const SIDEBAR_MIN: f32 = 170.;
 const SIDEBAR_MAX: f32 = 700.;
 /// How close to the end of the Graph the next page of commits is asked for.
@@ -120,7 +122,8 @@ pub struct Workspace {
     changes_tree: bool,
     closed_change_dirs: HashSet<(Group, String)>,
     selected: Option<Key>,
-    pub follow: bool,
+    /// The paths the Agent reported last, the last one changed last. Turning Follow mode on opens the newest Change among them.
+    edited: Vec<String>,
 
     pub editor: Editor,
     pub search: Search,
@@ -229,7 +232,7 @@ impl Workspace {
             changes_tree,
             closed_change_dirs: HashSet::new(),
             selected: None,
-            follow: false,
+            edited: Vec::new(),
             editor: Editor::new(cx),
             search: Search::new(window, cx),
             picker: None,
@@ -299,7 +302,13 @@ impl Workspace {
                 }
                 self.refresh(Vec::new(), cx);
             }
-            Incoming::Event(Event::Changed { paths }) => self.refresh(paths, cx),
+            Incoming::Event(Event::Changed { paths }) => {
+                self.edited.retain(|path| !paths.contains(path));
+                self.edited.extend(paths.iter().cloned());
+                let extra = self.edited.len().saturating_sub(EDITED_KEPT);
+                self.edited.drain(..extra);
+                self.refresh(paths, cx);
+            }
             Incoming::Event(Event::Fatal { message }) => {
                 self.disconnected(message, cx);
             }
@@ -418,19 +427,11 @@ impl Workspace {
 
     /// After the Changes changed, keeps the open Diff on its Change or moves it to the next one.
     fn settle_open(&mut self, index_before: usize, paths: &[String], cx: &mut Context<Self>) {
+        if self.editor.follow && self.follow_to(paths, cx) {
+            return;
+        }
         let status = self.status_value();
         let find = |group: Group, path: &str| scm::group_list(&status, group).iter().find(|change| change.path == path).cloned();
-        if self.follow {
-            // Follow mode opens the Change that was modified last. The Agent lists the paths oldest first.
-            let followed = paths.iter().rev().find_map(|path| find(Group::Changes, path).map(|c| (Group::Changes, c)).or_else(|| find(Group::Staged, path).map(|c| (Group::Staged, c))));
-            if let Some((group, change)) = followed {
-                if self.editor.open.as_ref().is_none_or(|open| open.path != change.path) {
-                    self.selected = Some(Key::Change(group, change.path.clone()));
-                    self.open_change(group, &change, cx);
-                    return;
-                }
-            }
-        }
         let Some(open) = self.editor.open.clone() else { return };
         let Some(agent) = self.agent.clone() else { return };
         let group = match open.source {
@@ -461,6 +462,34 @@ impl Workspace {
         }
         self.selected = Some(Key::Change(group_now, change.path.clone()));
         self.open_change(group_now, &change, cx);
+    }
+
+    /// Opens the Change of the newest of `paths`, oldest first, unless it is open. Says whether it opened one.
+    fn follow_to(&mut self, paths: &[String], cx: &mut Context<Self>) -> bool {
+        let status = self.status_value();
+        let followed = paths.iter().rev().find_map(|path| {
+            [Group::Changes, Group::Staged]
+                .into_iter()
+                .find_map(|group| scm::group_list(&status, group).iter().find(|change| change.path == *path).map(|change| (group, change.clone())))
+        });
+        let Some((group, change)) = followed else { return false };
+        if self.editor.open.as_ref().is_some_and(|open| open.path == change.path && open.source == group_source(group)) {
+            return false;
+        }
+        self.selected = Some(Key::Change(group, change.path.clone()));
+        self.open_change(group, &change, cx);
+        true
+    }
+
+    /// Turns Follow mode on, at the Change modified last, or off.
+    pub fn toggle_follow(&mut self, cx: &mut Context<Self>) {
+        self.editor.follow = !self.editor.follow;
+        if self.editor.follow {
+            let edited = std::mem::take(&mut self.edited);
+            self.follow_to(&edited, cx);
+            self.edited = edited;
+        }
+        cx.notify();
     }
 
     fn open(&mut self, document: Document, cx: &mut Context<Self>) {
@@ -524,8 +553,10 @@ impl Workspace {
 
     pub fn click_row(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = Some(key.clone());
-        // Choosing by hand ends Follow mode.
-        self.follow = false;
+        // Opening a document by hand ends Follow mode. Folding a group or a folder does not.
+        if matches!(key, Key::File(_) | Key::Change(..) | Key::CommitFile(..) | Key::Match(..)) {
+            self.editor.follow = false;
+        }
         window.focus(&self.focus, cx);
         match key {
             Key::Dir(path) => self.toggle_folder(path, cx),
@@ -684,6 +715,7 @@ impl Workspace {
                 let value = picker.value(cx);
                 let (_, place) = picker::parse(&value);
                 self.selected = Some(Key::File(item.text.clone()));
+                self.editor.follow = false;
                 self.open_file(item.text, place, cx);
             }
             (Kind::Themes, Some(item)) => {
@@ -1017,14 +1049,13 @@ impl Render for Workspace {
             self.mark_change = false;
             window.on_next_frame(|_, _| crate::mark("change_shown"));
         }
-        let follow = self.follow;
         let editor_area = div()
             .flex_1()
             .min_w_0()
             .flex()
             .flex_col()
             .bg(theme.background)
-            .child(self.editor.render_chrome(follow, window, cx))
+            .child(self.editor.render_chrome(window, cx))
             .child(self.editor.render_body(window, cx));
         let sash = div()
             .id("sash")

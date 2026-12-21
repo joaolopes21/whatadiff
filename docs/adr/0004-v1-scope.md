@@ -50,7 +50,7 @@ whatadiff v1 shows a repo's files, changes and history, and never changes the re
 **Live**
 - The Agent watches the working tree and the git directory. Lists, counters and the open Diff update by themselves, and the open Diff keeps its scroll position.
 - If the selected Change moves between groups, the selection follows it. If it disappears, the selection moves to the next Change.
-- Follow mode is a toggle, off by default. Selecting a Change by hand turns it off.
+- Follow mode is a toggle, off by default: the eye at the right corner of the tab bar, there even with no tab open. Turned on, it opens the Change modified last, and then each Change as the repo changes, scrolled to the line that changed. Opening a document by hand turns it off. Folding a group or a folder does not.
 
 **Look**
 - The interface copies the user's VS Code (1.150): its layout, its components, its icons and its measurements. ADR 0005 says how.

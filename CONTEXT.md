@@ -106,7 +106,7 @@ The Viewer reflects a change to the repo without the user asking for a refresh.
 _Avoid_: Realtime, auto-refresh
 
 **Follow mode**:
-A toggle that makes the Viewer open the Change that was modified last, by itself, as the repo changes.
+A toggle that makes the Viewer open the Change that was modified last, by itself, as the repo changes, scrolled to the line that changed.
 _Avoid_: Auto-jump, tail, watch mode
 
 **Theme**:
