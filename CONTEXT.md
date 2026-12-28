@@ -51,8 +51,12 @@ _Avoid_: Git view, changes tab, SCM
 The one tab of the editor area. It shows the file or the Diff opened last, and opening another replaces it.
 _Avoid_: Editor, document
 
+**Ports panel**:
+The strip under the editor area, where VS Code has its terminal, that lists the Listeners and the containers. It opens from the Status bar and beside any sidebar view.
+_Avoid_: Terminal, Docker view, services, processes
+
 **Status bar**:
-The strip at the bottom of the window that shows the current branch and the state of the connection to the Agent.
+The strip at the bottom of the window that shows the current branch and the state of the connection to the Agent, and opens the Ports panel.
 
 ### Git state
 
@@ -98,6 +102,15 @@ _Avoid_: Intra-line diff, inline diff (clashes with Inline)
 
 **Image preview**:
 An image shown as a picture in place of text. For an image Change it is the old and the new picture next to each other.
+
+### The Ports panel
+
+**Listener**:
+One row of the Ports panel: a program of the user that listens on a TCP port, or a container, with the folder or repo it runs from.
+_Avoid_: Service, server, process
+
+**This repo**, **Others**, **Stopped**:
+The three groups of the Ports panel. The first two hold the Listeners that run, by whether they run from this repo. Stopped holds the containers that do not run, whatever their repo, and starts folded.
 
 ### Behavior
 

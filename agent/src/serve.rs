@@ -12,6 +12,7 @@ use whatadiff_protocol::{Ask, Event, Request};
 use serde_json::json;
 
 use crate::git::Repo;
+use crate::ports;
 use crate::search;
 use crate::watch;
 
@@ -44,6 +45,7 @@ fn answer(repo: &Repo, id: u64, ask: &Ask) -> Result<String, String> {
         Ask::Commit { commit, parent } => to_json(repo.commit(commit, parent.as_deref())),
         Ask::Read { path, rev, force, raw } => to_json(repo.read(path, rev, *force, *raw)),
         Ask::Search(query) => to_json(search::search(repo, id, query)),
+        Ask::Ports => to_json(Ok(ports::ports(repo))),
     }
 }
 

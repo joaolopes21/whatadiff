@@ -24,6 +24,7 @@ use crate::explorer::Explorer;
 use crate::graph::{self, RowLanes};
 use crate::languages::{label, language_of};
 use crate::picker::{self, Kind, Picker};
+use crate::ports::PortsView;
 use crate::rows::{self, Group, Key, Row, Shared};
 use crate::scm::{self, ChangeOptions};
 use crate::search::{Search, Toggle};
@@ -34,10 +35,14 @@ const LOG_PAGE: usize = 200;
 const EDITED_KEPT: usize = 64;
 const SIDEBAR_MIN: f32 = 170.;
 const SIDEBAR_MAX: f32 = 700.;
+const PANEL_MIN: f32 = 90.;
+/// What the panel leaves to the editor above it.
+const PANEL_LEAVES: f32 = 200.;
+const STATUS_BAR: f32 = 22.;
 /// How close to the end of the Graph the next page of commits is asked for.
 const LOAD_AHEAD: usize = 40;
 
-actions!(whatadiff, [QuickOpen, FindInFiles, Find, ShowExplorer, ShowSourceControl, Quit]);
+actions!(whatadiff, [QuickOpen, FindInFiles, Find, ShowExplorer, ShowSourceControl, TogglePanel, Quit]);
 
 /// A shortcut with Cmd on macOS and Ctrl elsewhere, as VS Code has it.
 #[cfg(target_os = "macos")]
@@ -60,6 +65,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(secondary!("f"), Find, None),
         KeyBinding::new(secondary!("shift-e"), ShowExplorer, None),
         KeyBinding::new(secondary!("shift-g"), ShowSourceControl, None),
+        KeyBinding::new(secondary!("j"), TogglePanel, None),
         #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-q", Quit, None),
     ]);
@@ -127,6 +133,10 @@ pub struct Workspace {
 
     pub editor: Editor,
     pub search: Search,
+    pub ports: PortsView,
+    pub panel_open: bool,
+    panel_height: Pixels,
+    resizing_panel: bool,
     pub picker: Option<Picker>,
 
     refreshing: bool,
@@ -235,6 +245,10 @@ impl Workspace {
             edited: Vec::new(),
             editor: Editor::new(cx),
             search: Search::new(window, cx),
+            ports: PortsView::default(),
+            panel_open: false,
+            panel_height: px(220.),
+            resizing_panel: false,
             picker: None,
             refreshing: false,
             pending: None,
@@ -249,6 +263,7 @@ impl Workspace {
             _tasks: vec![ticker],
         };
         workspace.connect(cx);
+        workspace.recall_panel(cx);
         workspace
     }
 
@@ -552,6 +567,20 @@ impl Workspace {
 
 
     pub fn click_row(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        // The panel is beside the sidebar's lists, whose selection stays where it is.
+        match &key {
+            Key::PortGroup(group) => {
+                self.ports.toggle(*group);
+                return cx.notify();
+            }
+            Key::Port(port, name) => {
+                if let Some(url) = self.ports.url(*port, name) {
+                    cx.open_url(&url);
+                }
+                return;
+            }
+            _ => {}
+        }
         self.selected = Some(key.clone());
         // Opening a document by hand ends Follow mode. Folding a group or a folder does not.
         if matches!(key, Key::File(_) | Key::Change(..) | Key::CommitFile(..) | Key::Match(..)) {
@@ -606,6 +635,7 @@ impl Workspace {
                     self.open_file(path, Some(place), cx);
                 }
             }
+            Key::PortGroup(_) | Key::Port(..) => {}
         }
         cx.notify();
     }
@@ -675,6 +705,33 @@ impl Workspace {
 
     fn show_view(&mut self, view: View, cx: &mut Context<Self>) {
         self.view = view;
+        cx.notify();
+    }
+
+    /// Reads whether the panel was open, and its height, as `open 220`.
+    fn recall_panel(&mut self, cx: &mut Context<Self>) {
+        let text = std::fs::read_to_string(crate::home().join("panel")).unwrap_or_default();
+        let (state, height) = text.trim().split_once(' ').unwrap_or_default();
+        if let Ok(height) = height.parse::<f32>() {
+            self.panel_height = px(height.max(PANEL_MIN));
+        }
+        if state == "open" && self.target.is_some() {
+            self.toggle_panel(cx);
+        }
+    }
+
+    fn remember_panel(&self) {
+        let state = if self.panel_open { "open" } else { "closed" };
+        let _ = std::fs::create_dir_all(crate::home());
+        let _ = std::fs::write(crate::home().join("panel"), format!("{state} {}", f32::from(self.panel_height).round()));
+    }
+
+    fn toggle_panel(&mut self, cx: &mut Context<Self>) {
+        self.panel_open = !self.panel_open;
+        if self.panel_open {
+            self.ports.watch(cx);
+        }
+        self.remember_panel();
         cx.notify();
     }
 
@@ -908,6 +965,59 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// The panel under the editor, where VS Code has its terminal and its ports.
+    fn render_panel(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme().clone();
+        let most = (window.viewport_size().height - px(PANEL_LEAVES)).max(px(PANEL_MIN));
+        let sash = div()
+            .id("panel-sash")
+            .absolute()
+            .top(px(-2.))
+            .left_0()
+            .right_0()
+            .h(px(4.))
+            .cursor_row_resize()
+            .hover(|this| this.bg(theme.ring))
+            .on_mouse_down(MouseButton::Left, cx.listener(|workspace, _, _, cx| {
+                workspace.resizing_panel = true;
+                cx.stop_propagation();
+            }));
+        let close = Button::new("close-panel")
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(IconName::X))
+            .tooltip("Hide Panel")
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.toggle_panel(cx)));
+        div()
+            .relative()
+            .flex_none()
+            .h(self.panel_height.min(most))
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(32.))
+                    .pl(px(12.))
+                    .pr(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(div().h_full().flex().items_center().border_b_1().border_color(theme.foreground).child("PORTS"))
+                    .child(close),
+            )
+            .when_some(self.ports.message(), |this, message| {
+                this.child(div().flex_none().px(px(12.)).pb(px(4.)).text_xs().text_color(theme.muted_foreground).child(message))
+            })
+            .child(self.list("ports", self.ports.rows(), cx))
+            .child(sash)
+            .into_any_element()
+    }
+
     fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let status = self.status_value();
@@ -939,9 +1049,16 @@ impl Workspace {
             .child(Icon::new(IconName::Palette).xsmall())
             .child(themes::current(cx))
             .on_click(cx.listener(|workspace, _, window, cx| workspace.open_picker(Kind::Themes, window, cx)));
+        let ports = self.target.is_some().then(|| {
+            item("ports-toggle")
+                .cursor_pointer()
+                .child(Icon::new(IconName::RadioTower).xsmall())
+                .child("Ports")
+                .on_click(cx.listener(|workspace, _, _, cx| workspace.toggle_panel(cx)))
+        });
         div()
             .flex_none()
-            .h(px(22.))
+            .h(px(STATUS_BAR))
             .px(px(4.))
             .flex()
             .items_center()
@@ -951,7 +1068,7 @@ impl Workspace {
             .text_color(theme.muted_foreground)
             .border_t_1()
             .border_color(theme.border)
-            .child(div().flex().h_full().items_center().children(link).children(branch))
+            .child(div().flex().h_full().items_center().children(link).children(branch).children(ports))
             .child(div().flex().h_full().items_center().children(language.map(|language| item("language").child(language))).child(theme_item))
     }
 
@@ -996,7 +1113,16 @@ impl Workspace {
             })
     }
 
-    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.resizing_panel {
+            if event.pressed_button != Some(MouseButton::Left) {
+                return self.end_resize();
+            }
+            let window_height = window.viewport_size().height;
+            let most = (window_height - px(PANEL_LEAVES)).max(px(PANEL_MIN));
+            self.panel_height = (window_height - px(STATUS_BAR) - event.position.y).clamp(px(PANEL_MIN), most);
+            return cx.notify();
+        }
         if !self.resizing {
             return;
         }
@@ -1006,6 +1132,13 @@ impl Workspace {
         }
         self.sidebar_width = (event.position.x - px(48.)).clamp(px(SIDEBAR_MIN), px(SIDEBAR_MAX));
         cx.notify();
+    }
+
+    fn end_resize(&mut self) {
+        self.resizing = false;
+        if std::mem::take(&mut self.resizing_panel) {
+            self.remember_panel();
+        }
     }
 }
 
@@ -1026,10 +1159,15 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_quick_open))
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_find))
+            .on_action(cx.listener(|workspace, _: &TogglePanel, _, cx| {
+                if workspace.target.is_some() {
+                    workspace.toggle_panel(cx);
+                }
+            }))
             .on_action(cx.listener(|workspace, _: &ShowExplorer, _, cx| workspace.show_view(View::Explorer, cx)))
             .on_action(cx.listener(|workspace, _: &ShowSourceControl, _, cx| workspace.show_view(View::SourceControl, cx)))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_mouse_up(MouseButton::Left, cx.listener(|workspace, _, _, _| workspace.resizing = false))
+            .on_mouse_up(MouseButton::Left, cx.listener(|workspace, _, _, _| workspace.end_resize()))
             .child({
                 let workspace = cx.entity().downgrade();
                 canvas(|_, _, _| (), move |_, _, window, _| {
@@ -1056,7 +1194,8 @@ impl Render for Workspace {
             .flex_col()
             .bg(theme.background)
             .child(self.editor.render_chrome(window, cx))
-            .child(self.editor.render_body(window, cx));
+            .child(div().flex_1().min_h_0().flex().flex_col().child(self.editor.render_body(window, cx)))
+            .when(self.panel_open, |this| this.child(self.render_panel(window, cx)));
         let sash = div()
             .id("sash")
             .flex_none()

@@ -148,6 +148,23 @@ fn status_puts_each_change_in_its_group() {
     assert_eq!(rows(&status["changes"]), ["M src/main.rs", "U notes/new file.md"]);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_that_listens_is_listed_with_its_port() {
+    let mut s = session(|_| ());
+    // This test is the program. It runs from the checkout, not from the repo of the session.
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = socket.local_addr().unwrap().port();
+    let mut listed = || {
+        let ports = s.ask(json!({ "op": "ports" }));
+        ports["listeners"].as_array().unwrap().iter().find(|listener| listener["port"] == port).cloned()
+    };
+    let listener = listed().expect("the port is listed");
+    assert_eq!((&listener["here"], &listener["running"], &listener["kind"]), (&json!(false), &json!(true), &json!("process")));
+    drop(socket);
+    assert_eq!(listed(), None);
+}
+
 #[test]
 fn a_staged_rename_is_one_change() {
     let mut s = session(|root| git(root, &["mv", "src/main.rs", "src/app.rs"]));

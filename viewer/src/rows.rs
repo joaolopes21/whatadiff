@@ -9,7 +9,7 @@ use gpui_kit::{
     AnyElement, App, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div, img, prelude::FluentBuilder as _, px,
 };
-use whatadiff_protocol::{Ref, RefKind};
+use whatadiff_protocol::{ListenerKind, Ref, RefKind};
 
 use crate::graph::{self, RowLanes};
 use crate::workspace::Workspace;
@@ -36,6 +36,26 @@ impl Group {
     }
 }
 
+/// The groups of the Ports panel, in the order they are shown.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PortGroup {
+    Here,
+    Others,
+    Stopped,
+}
+
+impl PortGroup {
+    pub const ALL: [PortGroup; 3] = [PortGroup::Here, PortGroup::Others, PortGroup::Stopped];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            PortGroup::Here => "This repo",
+            PortGroup::Others => "Others",
+            PortGroup::Stopped => "Stopped",
+        }
+    }
+}
+
 /// What a row stands for. Selection and clicks are by key.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Key {
@@ -48,6 +68,9 @@ pub enum Key {
     CommitFile(String, String),
     SearchFile(String),
     Match(String, usize),
+    PortGroup(PortGroup),
+    /// A port, and the name of what listens on it.
+    Port(Option<u16>, String),
 }
 
 impl Key {
@@ -73,6 +96,7 @@ pub enum Content {
     Group { group: Group, count: usize },
     Commit { lanes: usize, subject: SharedString, author: SharedString, refs: Vec<Ref>, time: i64 },
     Match { before: SharedString, found: SharedString, after: SharedString },
+    Port { port: SharedString, kind: ListenerKind, name: SharedString, place: SharedString, state: SharedString, web: bool, running: bool },
     Loading,
 }
 
@@ -163,6 +187,17 @@ fn group_icon(group: Group) -> IconName {
         Group::Staged => IconName::Check,
         Group::Changes => IconName::Pencil,
     }
+}
+
+/// The icon and color that tell a program, a container and a database apart. A stopped one keeps a faint color.
+fn listener_icon(kind: ListenerKind, running: bool, cx: &App) -> Icon {
+    let theme = cx.theme();
+    let (icon, color) = match kind {
+        ListenerKind::Process => (IconName::SquareTerminal, theme.green),
+        ListenerKind::Container => (IconName::Container, theme.blue),
+        ListenerKind::Database => (IconName::Database, theme.yellow),
+    };
+    Icon::new(icon).small().text_color(if running { color } else { color.opacity(0.5) })
 }
 
 fn ref_icon(kind: RefKind) -> IconName {
@@ -368,6 +403,22 @@ pub fn render(row: &Row, index: usize, rows: &[Row], shared: &Shared, cx: &App) 
                     .child(div().flex_none().bg(theme.warning.opacity(0.35)).rounded(px(2.)).child(found.clone()))
                     .child(div().min_w_0().truncate().child(after.clone())),
             )
+            .into_any_element(),
+        Content::Port { port, kind, name, place, state, web, running } => element
+            .child(div().flex_none().w(px(52.)).text_color(if *web { theme.link } else { theme.muted_foreground }).child(port.clone()))
+            .child(listener_icon(*kind, *running, cx).mr(px(6.)))
+            .child(
+                div()
+                    .flex()
+                    .items_baseline()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .gap(px(6.))
+                    .child(div().flex_none().text_color(if *running { theme.sidebar_foreground } else { theme.muted_foreground }).child(name.clone()))
+                    .child(div().min_w_0().truncate().text_xs().text_color(theme.muted_foreground).child(place.clone())),
+            )
+            .child(div().flex_none().mx(px(6.)).text_xs().text_color(theme.muted_foreground).child(state.clone()))
             .into_any_element(),
         Content::Loading => element.child(div().text_color(theme.muted_foreground).child("Loading…")).into_any_element(),
     };

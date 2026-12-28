@@ -45,6 +45,8 @@ pub enum Ask {
     },
     /// Answered with `Found`.
     Search(Query),
+    /// Answered with `Ports`.
+    Ports,
 }
 
 /// Says whether a line from the Agent is an `Event` rather than a reply. serde
@@ -214,6 +216,42 @@ pub struct Found {
     pub truncated: bool,
     /// A newer search replaced this one before it finished.
     pub cancelled: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ListenerKind {
+    Process,
+    Container,
+    /// A database, in a container or not.
+    Database,
+}
+
+/// A program that listens on a port, or a container.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Listener {
+    /// None for a container that publishes no port, as most stopped ones.
+    pub port: Option<u16>,
+    pub name: String,
+    /// Where it runs, in words.
+    pub place: String,
+    /// It runs from this repo.
+    pub here: bool,
+    /// A browser can probably open the port.
+    pub web: bool,
+    /// False for a container that was stopped.
+    pub running: bool,
+    /// What Docker says of a container: "Up 2 hours", "Exited (0) 4 days ago".
+    pub state: String,
+    pub kind: ListenerKind,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct Ports {
+    /// Those of this repo first, the stopped ones after the running ones, then by port.
+    pub listeners: Vec<Listener>,
+    /// Why the containers are missing, when Docker is installed and did not list them.
+    pub docker: Option<String>,
 }
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

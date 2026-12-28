@@ -3,6 +3,7 @@
 
 mod git;
 mod launcher;
+mod ports;
 mod search;
 mod serve;
 mod watch;

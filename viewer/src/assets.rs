@@ -19,8 +19,8 @@ struct FileIcons;
 struct Fonts;
 
 gpui_kit::assets::icon_assets!(AppIcons, [
-    ArrowDown, ArrowUp, CaseSensitive, Check, ChevronDown, ChevronRight, Cloud, Code, Columns2, Eye, Files, FoldVertical, GitBranch,
-    Image, List, ListTree, Monitor, Palette, Pencil, Regex, Rows2, Search, Tag, Target, TriangleAlert, Unplug, WholeWord, X,
+    ArrowDown, ArrowUp, CaseSensitive, Check, ChevronDown, ChevronRight, Cloud, Code, Columns2, Container, Database, Eye, Files, FoldVertical, GitBranch,
+    Image, List, ListTree, Monitor, Palette, Pencil, RadioTower, Regex, Rows2, Search, SquareTerminal, Tag, Target, TriangleAlert, Unplug, WholeWord, X,
 ]);
 
 pub struct Assets;

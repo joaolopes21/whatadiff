@@ -15,7 +15,8 @@ A diff viewer in the style of VS Code's Source Control tab, only lighter. Writte
 
 - Staged and unstaged changes, the commit graph and side-by-side or inline diffs, updating live
 - <kbd>Ctrl</kbd>+<kbd>P</kbd> to open a file, <kbd>Ctrl</kbd>+<kbd>F</kbd> to find, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> to search the repo, and <kbd>Ctrl</kbd> with the mouse wheel to zoom the code or an image (<kbd>Cmd</kbd> on macOS)
-- Read-only: you can't edit, stage or commit anything
+- A Ports panel (<kbd>Ctrl</kbd>+<kbd>J</kbd>) with your dev servers and Docker containers, those of the repo first
+- Read-only: you can't edit, stage or commit anything, or stop what the Ports panel lists
 
 On Windows, install it inside WSL, then open a repo:
 

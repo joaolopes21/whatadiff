@@ -12,6 +12,7 @@ mod graph;
 mod icons;
 mod languages;
 mod picker;
+mod ports;
 mod rows;
 mod scm;
 mod search;
